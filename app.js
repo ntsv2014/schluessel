@@ -5,7 +5,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const slug=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 // Repos, die der GitHub-Schlüssel einer Person für die App braucht
 const APPS={einkauf:{t:'Einkaufsliste',url:'/einkaufsliste/',r:()=>['einkaufsliste-daten']},todo:{t:'To-do',url:'/todo/',r:n=>['todo-familie','todo-'+slug(n)]},
-  tickets:{t:'Tickets',url:'/tickets/',r:()=>['tickets-daten']},musterdepot:{t:'Musterdepot',url:'/musterdepot-app/',r:()=>['musterdepot'],nurAdmin:true}};
+  tickets:{t:'Tickets',url:'/tickets/',r:()=>['tickets-daten']},musterdepot:{t:'Musterdepot',url:'/musterdepot-app/',r:()=>['musterdepot'],nurAdmin:true},
+  schule:{t:'School Desk',url:'/klassenarbeiten/',r:()=>['klassenarbeiten-daten']},nk:{t:'Nebenkosten',url:'/nebenkosten/',r:()=>['nebenkosten-daten'],nurAdmin:true}};
 const TOK=/^(github_pat_|gh[a-z]_)\w{20,}$/, rein=s=>s.replace(/[\s"'„“]/g,'');
 const b64=u=>btoa(String.fromCharCode(...u)), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), unb64u=s=>unb64(s.replace(/-/g,'+').replace(/_/g,'/'));
@@ -30,6 +31,9 @@ async function kv(mode,f){
   try{return await new Promise((ok,no)=>{const t=d.transaction('kv',mode),r=f(t.objectStore('kv'));t.oncomplete=()=>ok(r?.result);t.onerror=t.onabort=()=>no(t.error)})}finally{d.close()}
 }
 const familienKey=async()=>{try{const r=await kv('readonly',s=>s.get('roh'));return r?.length===32?r:null}catch{return null}};
+
+// Kalender-Schlüssel aus School Desk (43 Zeichen)
+const kalKey=()=>{const k=(localStorage.getItem('ka.kalkey')||'').trim();return /^[\w-]{43}$/.test(k)?k:''};
 
 /* ---------- GitHub ---------- */
 async function status(repo,t){try{return (await fetch(`https://api.github.com/repos/${OWNER}/${repo}`,{cache:'no-store',headers:W.kopf(t)})).status}catch{return 0}}
@@ -125,9 +129,9 @@ async function widerrufe(n,h){
 /* ---------- GitHub-Schlüssel hinterlegen oder erneuern ---------- */
 function schluesselDialog(n){
   const a=n===z.admin, repos=[...new Set(Object.values(APPS).filter(x=>!x.nurAdmin||a).flatMap(x=>x.r(n)))];
-  const u='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Familien-Apps '+n,description:'Einkaufsliste, To-do, Tickets',target_name:OWNER,expires_in:'none',contents:'write',...(a?{actions:'write'}:{})});
+  const u='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Familien-Apps '+n,description:'Einkaufsliste, To-do, Tickets, School Desk',target_name:OWNER,expires_in:'none',contents:'write',...(a?{actions:'write'}:{})});
   dialog(`<h3>GitHub-Schlüssel für ${esc(n)}</h3><p><b>1.</b> Bei GitHub anlegen. Name und Rechte sind ausgefüllt. Unter „Repository access“ bitte „Only select repositories“ und diese auswählen:</p>
-    <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
+    <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}${a?'<li>• die Postfächer der Mieter (nk-postfach-…)</li>':''}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
     <p><b>2.</b> Den Schlüssel dort kopieren und hier einfügen. Einen vorhandenen Schlüssel aus dem Passwort-Manager können Sie genauso einfügen.</p>
     <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><p class="err" role="alert"></p>
     <div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ko">Speichern</button></div>`);
@@ -147,7 +151,7 @@ async function speichereToken(n,t,h){
   const e={n,am:W.heute(),ts:Date.now(),...await zu(await AES(tk),enc.encode(t))}, wrap=a?await zu(await ausToken('schluessel-tresor',t),tk):null;
   await aendere('Schlüssel hinterlegt',z=>{z.keys??={};for(const k in z.keys) if(z.keys[k].n===n) delete z.keys[k];z.keys[h]=e;if(wrap) z.tresor=wrap});
   if(a&&h!==meinHash){
-    for(const k of ['einkauf','todo','tickets','musterdepot']){const c=W.lies(k+'.cfg');if(c?.token) localStorage.setItem(k+'.cfg',JSON.stringify({...c,token:t}))}
+    for(const [k,s] of Object.entries(W.CFG)){const c=W.lies(s);if(c?.token&&!(k==='nk'&&W.mieter())) localStorage.setItem(s,JSON.stringify({...c,token:t}))}
     cfg=W.lies('einkauf.cfg'); meinHash=h;
   }
   liste=(await holeJson('einkaufsliste-daten',cfg.token)).d; zeichne();
@@ -161,10 +165,11 @@ async function einrichten(n){
     const t=await tokenVon(n), o=await zugriff(n,t), apps=Object.keys(o).filter(k=>o[k]);
     if(!apps.length) throw new Error('Dieser Schlüssel hat auf keine App Zugriff. Bitte unter „Verwalten“ erneuern.');
     const fs=apps.includes('tickets')?familie||(z.fs?await auf(await AES(tk),z.fs).catch(()=>null):null):null;
-    const link=location.origin+location.pathname+'#ein='+b64u(enc.encode(JSON.stringify({n,t,a:apps,...(fs?{f:b64u(fs)}:{})})));
+    const kk=apps.includes('schule')?kalKey()||(z.kk?dec.decode(await auf(await AES(tk),z.kk).catch(()=>new Uint8Array())):''):'';
+    const link=location.origin+location.pathname+'#ein='+b64u(enc.encode(JSON.stringify({n,t,a:apps,...(fs?{f:b64u(fs)}:{}),...(kk?{k:kk}:{})})));
     const q=qrcode(0,'L'); q.addData(link); q.make();
     dialog(`<h3>Gerät für ${esc(n)} einrichten</h3><p>Mit der Kamera des neuen Geräts scannen oder den Link dort in Chrome öffnen.</p><div class="qr">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
-      <p class="note">Meldet an: ${apps.map(k=>APPS[k].t).join(', ')}.${apps.includes('tickets')&&!fs?' Der Familienschlüssel für Tickets fehlt auf diesem Gerät, er muss dort extra eingerichtet werden.':''} Der Code enthält die Schlüssel. Bitte nur direkt an ${esc(n)} geben und nicht fotografieren.</p><p class="err" role="alert"></p>
+      <p class="note">Meldet an: ${apps.map(k=>APPS[k].t).join(', ')}.${apps.includes('tickets')&&!fs?' Der Familienschlüssel für Tickets fehlt auf diesem Gerät, er muss dort extra eingerichtet werden.':''}${apps.includes('schule')&&!kk?' Der Kalender-Schlüssel für School Desk fehlt auf diesem Gerät.':''} Der Code enthält die Schlüssel. Bitte nur direkt an ${esc(n)} geben und nicht fotografieren.</p><p class="err" role="alert"></p>
       <div class="reihe"><button class="btn sec" id="lk">Link kopieren</button>${navigator.share?'<button class="btn sec" id="lt">Teilen</button>':''}</div><button class="btn" data-zu>Fertig</button>`);
     $('#lk').onclick=e=>mache(e.target,async()=>{await navigator.clipboard.writeText(link);toast('Link kopiert')});
     if($('#lt')) $('#lt').onclick=()=>navigator.share({title:'Familien-Apps für '+n,url:link}).catch(()=>{});
@@ -176,7 +181,7 @@ function annehmen(v){
   const bisher=W.lies('einkauf.cfg')?.name, apps=v.a.filter(k=>APPS[k]);
   if(IOS){ // Apps auf dem Home-Bildschirm haben dort je einen eigenen Speicher
     const inv=b64(enc.encode(JSON.stringify({n:v.n,o:OWNER,r:'einkaufsliste-daten',p:'liste.json',t:v.t})));
-    $('#main').innerHTML=`<div class="eng card"><h3>Hallo ${esc(v.n)}!</h3><p>Auf dem iPhone und iPad wird jede App einzeln eingerichtet. Bitte antippen und der Anleitung folgen:</p>${apps.filter(k=>k==='einkauf'||k==='todo').map(k=>`<a class="btn" href="${APPS[k].url}#invite=${esc(encodeURIComponent(inv))}">${APPS[k].t}</a>`).join('')}</div>`; return;
+    $('#main').innerHTML=`<div class="eng card"><h3>Hallo ${esc(v.n)}!</h3><p>Auf dem iPhone und iPad wird jede App einzeln eingerichtet. Bitte antippen und der Anleitung folgen:</p>${apps.filter(k=>['einkauf','todo','schule'].includes(k)).map(k=>`<a class="btn" href="${APPS[k].url}#invite=${esc(encodeURIComponent(inv))}">${APPS[k].t}</a>`).join('')}</div>`; return;
   }
   $('#main').innerHTML=`<div class="eng card"><h3>Hallo ${esc(v.n)}!</h3><p>Dieses Gerät wird angemeldet für: ${apps.map(k=>APPS[k].t).join(', ')}.</p>
     ${bisher&&bisher!==v.n?`<p class="err">Bisher ist hier ${esc(bisher)} angemeldet. Das wird ersetzt.</p>`:''}<label for="gn">Name des Geräts</label><input id="gn" value="${esc(W.typ().split(' · ')[0])}" autocomplete="off"><p class="err" id="fe" role="alert"></p><button class="btn" id="los">Einrichten</button></div>`;
@@ -189,10 +194,12 @@ function annehmen(v){
         const g=(z.geraete??={})[id]??={seit:W.heute(),apps:{}}; Object.assign(g,{p:v.n,h,typ:W.typ(),name});
       });
       // erst jetzt etwas auf dem Gerät ändern
-      const c=(repo,mehr)=>({owner:OWNER,repo,token:v.t,...mehr}), setz=(k,w)=>localStorage.setItem(k+'.cfg',JSON.stringify(w));
+      const c=(repo,mehr)=>({owner:OWNER,repo,token:v.t,...mehr}), setz=(k,w)=>localStorage.setItem(W.CFG[k],JSON.stringify(w));
       if(v.a.includes('tickets')&&v.f) await kv('readwrite',s=>s.put(unb64u(v.f),'neuerRoh'));
       setz('einkauf',c('einkaufsliste-daten',{path:'liste.json',name:v.n}));
       if(v.a.includes('todo')) setz('todo',{name:v.n,token:v.t}); if(v.a.includes('tickets')) setz('tickets',c('tickets-daten')); if(v.a.includes('musterdepot')) setz('musterdepot',c('musterdepot',{from:'einkauf'}));
+      if(v.a.includes('schule')){setz('schule',{name:v.n,token:v.t});if(/^[\w-]{43}$/.test(v.k||'')) localStorage.setItem('ka.kalkey',v.k)}
+      if(v.a.includes('nk')&&!W.mieter()) setz('nk',{rolle:'vermieter',token:v.t});
       localStorage.setItem(W.OK,h);
       $('#main').innerHTML=`<div class="eng card"><h3>Fertig, ${esc(v.n)}!</h3><p>Dieses Gerät ist angemeldet. App öffnen und im Browser-Menü „Zum Startbildschirm hinzufügen“ oder „Installieren“ wählen:</p>${apps.map(k=>`<a class="btn sec" href="${APPS[k].url}">${APPS[k].t}</a>`).join('')}</div>`;
     }catch(x){$('#fe').textContent=x.status===401?'GitHub lehnt den Schlüssel in diesem Link ab. Bitte einen neuen Link geben lassen.':x.status===404?'Der Schlüssel in diesem Link hat keinen Zugriff.':x instanceof TypeError?'Keine Verbindung zu GitHub.':x.message;e.target.disabled=false}
@@ -224,15 +231,15 @@ async function laden(){
       $('#an').onclick=async e=>{e.target.disabled=true;try{await einschalten()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};return}
     try{tk=await tresorAuf(a.z,cfg.token)}catch{return neuerTresor(a.z)}
     z=a.z; familie=await familienKey();
-    // Familienschlüssel mit in den Tresor, damit er auch von anderen Admin-Geräten aus weitergegeben werden kann
-    if(familie&&(!z.fs||b64(await auf(await AES(tk),z.fs).catch(()=>new Uint8Array()))!==b64(familie))){const f=await zu(await AES(tk),familie);if(!z.fs) z=await W.aendere(cfg.token,'Familienschlüssel hinterlegt',x=>{if(x.fs) return false;x.fs=f})}
+    // Familien- und Kalender-Schlüssel mit in den Tresor, damit sie auch von anderen Admin-Geräten aus weitergegeben werden können
+    for(const [n,b] of [['fs',familie],['kk',kalKey()&&enc.encode(kalKey())]]) if(b&&!z[n]){const f=await zu(await AES(tk),b);z=await W.aendere(cfg.token,'Schlüssel hinterlegt',x=>{if(x[n]) return false;x[n]=f})}
     if(!dlg.open) zeichne();
   }catch(e){karte(`<h3>Kein Zugriff</h3><p>${e.status===401?'GitHub lehnt den GitHub-Schlüssel auf diesem Gerät ab. Er ist ungültig, abgelaufen oder widerrufen.':e instanceof TypeError?'Keine Verbindung zu GitHub.':esc(e.message)}</p><button class="btn" id="nochmal">Noch einmal versuchen</button>`);$('#nochmal').onclick=laden;if(e.status===401) eingabe()}
 }
 function neuerTresor(alt){
   karte(`<h3>Tresor lässt sich nicht öffnen</h3><p>Er wurde mit einem anderen GitHub-Schlüssel angelegt. Geräte und Sperren bleiben erhalten, die hinterlegten Schlüssel der Familie müssten Sie neu eintragen.</p><p class="err" id="fe" role="alert"></p><button class="btn rot" id="nt">Tresor neu anlegen</button>`);
   $('#nt').onclick=async e=>{e.target.disabled=true;try{const roh=crypto.getRandomValues(new Uint8Array(32)), w=await zu(await ausToken('schluessel-tresor',cfg.token),roh), k={n:ich,am:W.heute(),ts:Date.now(),...await zu(await AES(roh),enc.encode(cfg.token))};
-    await W.aendere(cfg.token,'Tresor neu angelegt',z=>{z.tresor=w;z.keys={[meinHash]:k};delete z.fs});await laden()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};
+    await W.aendere(cfg.token,'Tresor neu angelegt',z=>{z.tresor=w;z.keys={[meinHash]:k};delete z.fs;delete z.kk});await laden()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};
 }
 function eingabe(){
   $('#main').firstElementChild.insertAdjacentHTML('beforeend','<label for="li">Einrichtungs-Link</label><input id="li" autocomplete="off" placeholder="https://…#ein=…"><p class="err" id="le" role="alert"></p>');

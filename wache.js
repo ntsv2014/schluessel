@@ -4,7 +4,8 @@
    Steht alles in zugang.json (Repo einkaufsliste-daten). Fehlt die Datei oder das Netz, passiert nichts. */
 window.Wache??=(()=>{
   const URL_='https://api.github.com/repos/ntsv2014/einkaufsliste-daten/contents/zugang.json', DEV='einkauf.device', OK='zugang.ok';
-  const APP={einkaufsliste:'einkauf',todo:'todo',tickets:'tickets','musterdepot-app':'musterdepot'}[location.pathname.split('/')[1]];
+  const APP={einkaufsliste:'einkauf',todo:'todo',tickets:'tickets','musterdepot-app':'musterdepot',klassenarbeiten:'schule',nebenkosten:'nk'}[location.pathname.split('/')[1]];
+  const CFG={einkauf:'einkauf.cfg',todo:'todo.cfg',tickets:'tickets.cfg',musterdepot:'musterdepot.cfg',schule:'ka.cfg',nk:'nk.cfg'};
   const lies=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
   const heute=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
   const hash=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].slice(0,12).map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -14,6 +15,8 @@ window.Wache??=(()=>{
     const b=/Edg/.test(u)?'Edge':/Firefox|FxiOS/.test(u)?'Firefox':/SamsungBrowser/.test(u)?'Samsung Internet':/Chrome|CriOS/.test(u)?'Chrome':/Safari/.test(u)?'Safari':'';
     return s+(b?' · '+b:'');
   }
+  // Mieter benutzen Nebenkosten mit eigenen Schlüsseln und gehören nicht zur Familie: nie erfassen, nie abmelden
+  const mieter=()=>{const c=lies('nk.cfg');return !!c&&c.rolle!=='vermieter'};
   const kopf=t=>({Authorization:'Bearer '+t,Accept:'application/vnd.github+json'});
   async function lade(t){
     const r=await fetch(URL_,{cache:'no-store',headers:kopf(t)}); if(!r.ok) throw Object.assign(new Error('GitHub antwortet mit '+r.status),{status:r.status});
@@ -37,7 +40,8 @@ window.Wache??=(()=>{
   /* Zugänge entfernen. Die verschlüsselten Tickets bleiben liegen, ohne Familienschlüssel sind sie unlesbar;
      noch nicht Abgeglichenes ist so nach einem Entsperren nicht verloren. */
   async function abmelden(){
-    for(const k of ['einkauf.cfg','einkauf.einladungen','todo.cfg','tickets.cfg','musterdepot.cfg','musterdepot.cache',OK]) localStorage.removeItem(k);
+    for(const k of ['einkauf.cfg','einkauf.einladungen','todo.cfg','tickets.cfg','musterdepot.cfg','musterdepot.cache','ka.cfg','ka.kalkey',OK]) localStorage.removeItem(k);
+    if(!mieter()) localStorage.removeItem('nk.cfg');
     try{
       if(!(await indexedDB.databases?.()||[{name:'tickets'}]).some(d=>d.name==='tickets')) return;
       const d=await new Promise((ok,no)=>{const r=indexedDB.open('tickets',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=no});
@@ -46,9 +50,9 @@ window.Wache??=(()=>{
   }
   let zuletzt=0;
   async function pruefe(){
-    if(!APP||Date.now()-zuletzt<6e5) return; zuletzt=Date.now();
+    if(!APP||(APP==='nk'&&(mieter()||!lies('nk.cfg')))||Date.now()-zuletzt<6e5) return; zuletzt=Date.now();
     try{
-      const c=lies(APP==='einkauf'?'einkauf.cfg':APP+'.cfg')||lies('einkauf.cfg'), t=c?.token, name=lies('einkauf.cfg')?.name||lies('todo.cfg')?.name||''; if(!t) return;
+      const c=APP==='nk'?lies('einkauf.cfg')||lies('nk.cfg'):lies(CFG[APP])||lies('einkauf.cfg'), t=c?.token, name=lies('einkauf.cfg')?.name||lies('todo.cfg')?.name||''; if(!t) return;
       const h=await hash(t), id=geraet(); let {z}=await lade(t);
       if(gesperrt(z,id,name,h)){await abmelden();location.replace('/schluessel/#gesperrt');return}
       if(!name||(z.fuer!=='alle'&&name!==z.admin)) return;
@@ -58,5 +62,5 @@ window.Wache??=(()=>{
     }catch{}
   }
   if(APP){setTimeout(pruefe,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden) pruefe()})}
-  return {lies,heute,hash,geraet,typ,lade,schreibe,aendere,gesperrt,abmelden,kopf,OK};
+  return {lies,heute,hash,geraet,typ,lade,schreibe,aendere,gesperrt,abmelden,kopf,mieter,CFG,OK};
 })();
