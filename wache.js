@@ -61,8 +61,10 @@ window.Wache??=(()=>{
   async function pruefe(){
     if(!APP||(APP==='nk'&&(mieter()||!lies('nk.cfg')))||Date.now()-zuletzt<6e5) return; zuletzt=Date.now();
     try{
-      const c=APP==='nk'?lies('einkauf.cfg')||lies('nk.cfg'):lies(CFG[APP])||lies('einkauf.cfg'), t=c?.token, name=lies('einkauf.cfg')?.name||lies('todo.cfg')?.name||''; if(!t) return;
+      const c=APP==='nk'?lies('einkauf.cfg')||lies('nk.cfg'):lies(CFG[APP])||lies('einkauf.cfg'), t=c?.token, eigen=lies('einkauf.cfg')?.name||lies(CFG[APP])?.name||lies('todo.cfg')?.name||''; if(!t) return;
       const h=await hash(t), id=geraet(); let {z}=await lade(t);
+      // auf dem iPhone und iPad kennt eine einzelne App den Namen nicht immer, der Schlüssel verrät ihn
+      const name=eigen||z.keys?.[h]?.n||Object.values(z.geraete||{}).find(g=>g.h===h)?.p||'';
       if(gesperrt(z,id,name,h)){await abmelden();location.replace('/schluessel/#gesperrt');return}
       if(!name||(z.fuer!=='alle'&&name!==z.admin)) return;
       if(z.geraete?.[id]?.apps?.[APP]!==heute()||z.geraete[id].p!==name||z.geraete[id].h!==h)
