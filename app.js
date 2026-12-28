@@ -114,7 +114,7 @@ function zeichne(){
     const ds=Object.entries(z.geraete||{}).filter(([,g])=>g.p===n).sort((a,b)=>letzte(b[1]).localeCompare(letzte(a[1]))), sp=z.sperre?.[n];
     return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}</h2>
       ${auswahl(n)}
-      ${eintrag(n)?'':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
+      ${eintrag(n)?'<p class="ok da">✓ Schlüssel hinterlegt</p>':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
       ${ds.map(([id,g])=>`<button class="g" data-g="${esc(id)}"><span><b>${esc(gName(g))}</b>${id===W.geraet()?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${esc(benutzt(g))}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}
       <div class="reihe"><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät einrichten</button><button class="btn sec" data-p="${esc(n)}">Verwalten</button></div></section>`}).join('')}
     <section class="card"><h2>Übersicht</h2><p class="note">${z.fuer==='alle'?'Eingeschaltet für die ganze Familie. Jedes Gerät trägt einmal am Tag je App ein, dass sie benutzt wurde. Uhrzeiten und Inhalte werden nicht erfasst.':`Zurzeit werden nur Ihre eigenen Geräte erfasst. Für die ganze Familie wird je Gerät und App der letzte Tag der Benutzung gespeichert, keine Uhrzeiten oder Inhalte.`}</p>

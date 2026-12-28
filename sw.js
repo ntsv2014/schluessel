@@ -1,5 +1,5 @@
 /* Service Worker: macht die Seite installierbar. Immer frisch aus dem Netz, der Speicher hilft nur ohne Verbindung. */
-const CACHE='schluessel-v9';
+const CACHE='schluessel-v10';
 const FILES=['./','./app.css','./app.js','./wache.js','./qrcode.js','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 /* nur eigene alte Stände löschen – alle Apps unter ntsv2014.github.io teilen sich den Speicher */
