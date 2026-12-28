@@ -1,8 +1,8 @@
 {
   "id": "/schluessel/",
-  "name": "Schlüssel",
-  "short_name": "Schlüssel",
-  "description": "Zugänge und Geräte der Familien-Apps",
+  "name": "Family Apps",
+  "short_name": "Family Apps",
+  "description": "Apps, Zugänge und Geräte der Familie",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

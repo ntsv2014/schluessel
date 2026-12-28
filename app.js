@@ -7,6 +7,8 @@ const slug=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const APPS={einkauf:{t:'Einkaufsliste',url:'/einkaufsliste/',r:()=>['einkaufsliste-daten']},todo:{t:'To-do',url:'/todo/',r:n=>['todo-familie','todo-'+slug(n)]},
   tickets:{t:'Tickets',url:'/tickets/',r:()=>['tickets-daten']},musterdepot:{t:'Musterdepot',url:'/musterdepot-app/',r:()=>['musterdepot'],nurAdmin:true},
   schule:{t:'School Desk',url:'/klassenarbeiten/',r:()=>['klassenarbeiten-daten']},nk:{t:'Nebenkosten',url:'/nebenkosten/',r:()=>['nebenkosten-daten'],nurAdmin:true}};
+// Apps, die eine Person bekommt; ohne eigene Auswahl alle, die nicht nur für den Administrator sind
+const frei=(n,q=z)=>{const l=q?.frei?.[n];return Object.keys(APPS).filter(k=>l?l.includes(k):n===q?.admin||!APPS[k].nurAdmin)};
 const TOK=/^(github_pat_|gh[a-z]_)\w{20,}$/, rein=s=>s.replace(/[\s"'„“]/g,'');
 const b64=u=>btoa(String.fromCharCode(...u)), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''), unb64u=s=>unb64(s.replace(/-/g,'+').replace(/_/g,'/'));
@@ -30,16 +32,16 @@ async function kv(mode,f){
   const d=await new Promise((ok,no)=>{const r=indexedDB.open('tickets',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
   try{return await new Promise((ok,no)=>{const t=d.transaction('kv',mode),r=f(t.objectStore('kv'));t.oncomplete=()=>ok(r?.result);t.onerror=t.onabort=()=>no(t.error)})}finally{d.close()}
 }
-const familienKey=async()=>{try{const r=await kv('readonly',s=>s.get('roh'));return r?.length===32?r:null}catch{return null}};
+const familienKey=async()=>{for(const k of ['roh','neuerRoh']) try{const r=await kv('readonly',s=>s.get(k));if(r?.length===32) return r}catch{}return null};
 
 // Kalender-Schlüssel aus School Desk (43 Zeichen)
 const kalKey=()=>{const k=(localStorage.getItem('ka.kalkey')||'').trim();return /^[\w-]{43}$/.test(k)?k:''};
 
 /* ---------- GitHub ---------- */
 async function status(repo,t){try{return (await fetch(`https://api.github.com/repos/${OWNER}/${repo}`,{cache:'no-store',headers:W.kopf(t)})).status}catch{return 0}}
-async function zugriff(n,t){ // {app:true|false}; wirft bei ungültigem Schlüssel
+async function zugriff(n,t){ // {app:true|false} für die Apps der Person, immer mit Einkaufsliste (dort steht zugang.json); wirft bei ungültigem Schlüssel
   const o={}; let tot=0;
-  await Promise.all(Object.entries(APPS).filter(([,a])=>!a.nurAdmin||n===z?.admin).map(async([k,a])=>{const s=await Promise.all(a.r(n).map(r=>status(r,t)));if(s.includes(0)) tot=1;if(s.includes(401)) tot=2;o[k]=s.every(x=>x===200)}));
+  await Promise.all(Object.entries(APPS).filter(([k])=>k==='einkauf'||frei(n).includes(k)).map(async([k,a])=>{const s=await Promise.all(a.r(n).map(r=>status(r,t)));if(s.includes(0)) tot=1;if(s.includes(401)) tot=2;o[k]=s.every(x=>x===200)}));
   if(tot===2) throw new Error('GitHub lehnt diesen Schlüssel ab. Er ist ungültig, abgelaufen oder widerrufen.'); if(tot) throw new Error('Keine Verbindung zu GitHub.');
   return o;
 }
@@ -70,14 +72,26 @@ const personen=()=>[...new Set([z.admin,...Object.values(liste.geraete||{}).map(
 const gName=g=>g.name||g.typ||'Gerät';
 const benutzt=g=>Object.entries(g.apps||{}).sort((a,b)=>b[1].localeCompare(a[1])).map(([k,d])=>`${APPS[k]?.t||k} ${datum(d)}`).join(' · ')||'noch nicht benutzt';
 const letzte=g=>Object.values(g.apps||{}).sort().pop()||'';
+// Apps als Kacheln mit ihrem Symbol
+const bild=k=>`<img src="${APPS[k].url}icon-192.png" alt="" width="60" height="60">`;
 // Apps, die auf diesem Gerät angemeldet sind, zum Öffnen
-const appListe=()=>{const l=Object.keys(APPS).filter(k=>W.lies(W.CFG[k])?.token&&(admin||!APPS[k].nurAdmin)&&!(k==='nk'&&W.mieter()));return l.length?`<h2>Apps auf diesem Gerät</h2><div class="apps">${l.map(k=>`<a class="btn sec" href="${APPS[k].url}">${APPS[k].t}</a>`).join('')}</div>`:''};
+const appListe=()=>{const l=Object.keys(APPS).filter(k=>W.lies(W.CFG[k])?.token&&!(k==='nk'&&W.mieter()));return l.length?`<h2>Apps auf diesem Gerät</h2><div class="apps">${l.map(k=>`<a class="app" href="${APPS[k].url}">${bild(k)}<span>${APPS[k].t}</span></a>`).join('')}</div>`:''};
+const genutzt=(n,k)=>Object.values(z.geraete||{}).filter(g=>g.p===n&&g.apps?.[k]).map(g=>g.apps[k]).sort().pop();
+const auswahl=n=>{const f=frei(n);return `<div class="apps wahl" role="group" aria-label="Apps für ${esc(n)}">${Object.keys(APPS).map(k=>{const d=genutzt(n,k),an=f.includes(k);return `<button class="app" role="checkbox" aria-checked="${an}" data-f="${k}" data-n="${esc(n)}">${bild(k)}<span>${APPS[k].t}</span><small>${d?datum(d):an?'nie genutzt':'–'}</small></button>`}).join('')}</div>`};
+async function umschalten(n,k){
+  const an=!frei(n).includes(k);
+  await aendere(`Apps für ${n} geändert`,z=>{const l=frei(n,z).filter(x=>x!==k);(z.frei??={})[n]=an?[...l,k]:l});
+  const e=an&&eintrag(n); if(!e) return;
+  const t=await tokenVon(n), l=APPS[k].r(n), s=await Promise.all(l.map(r=>status(r,t))), fehlt=l.filter((r,i)=>s[i]===404||s[i]===403);
+  if(fehlt.length) dialog(`<h3>${APPS[k].t} für ${esc(n)}</h3><p>Die App ist abgehakt. Der GitHub-Schlüssel von ${esc(n)} hat aber noch keinen Zugriff auf: ${fehlt.map(esc).join(', ')}.</p><p class="note">Bei GitHub den Schlüssel öffnen und unter „Repository access“ ergänzen. Der Schlüssel selbst bleibt gleich.</p><a class="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Bei GitHub öffnen</a><button class="btn sec" data-zu>Schließen</button>`);
+}
 function zeichne(){
   if(!z) return;
   const al=appListe();
   $('#main').innerHTML=`${al&&`<section class="card oben">${al}</section>`}<div class="gitter">${personen().map(n=>{
     const ds=Object.entries(z.geraete||{}).filter(([,g])=>g.p===n).sort((a,b)=>letzte(b[1]).localeCompare(letzte(a[1]))), sp=z.sperre?.[n];
     return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}</h2>
+      ${auswahl(n)}
       ${eintrag(n)?'':'<p class="note">Der GitHub-Schlüssel ist hier noch nicht hinterlegt. Zum Einrichten neuer Geräte wird er einmal gebraucht.</p>'}
       ${ds.map(([id,g])=>`<button class="g" data-g="${esc(id)}"><span><b>${esc(gName(g))}</b>${id===W.geraet()?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${esc(benutzt(g))}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}
       <div class="reihe"><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät einrichten</button><button class="btn sec" data-p="${esc(n)}">Verwalten</button></div></section>`}).join('')}
@@ -86,6 +100,7 @@ function zeichne(){
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>zeigGeraet(b.dataset.g));
   document.querySelectorAll('[data-ein]').forEach(b=>b.onclick=()=>einrichten(b.dataset.ein));
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>zeigPerson(b.dataset.p));
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,()=>umschalten(b.dataset.n,b.dataset.f)));
   $('#fuer').onclick=e=>mache(e.target,()=>aendere('Übersicht umgestellt',z=>{z.fuer=z.fuer==='alle'?'admin':'alle'}));
   $('#neuP').onclick=()=>{dialog(`<h3>Person hinzufügen</h3><label for="nn">Name</label><input id="nn" autocomplete="off"><p class="err" role="alert"></p><div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ja">Weiter</button></div>`);
     $('#ja').onclick=()=>{const n=$('#nn').value.trim();if(n) schluesselDialog(personen().find(p=>p.toLowerCase()===n.toLowerCase())||n)}};
@@ -116,7 +131,7 @@ async function zeigPerson(n){
     if(e) $('#pw').onclick=()=>frage('Schlüssel widerrufen?',`GitHub macht den Schlüssel von ${esc(n)} sofort und für immer ungültig, auf allen Geräten. Danach braucht ${esc(n)} einen neuen.`,'Endgültig widerrufen',()=>widerrufe(n,e[0]));
   }
   if(e) try{
-    const o=await zugriff(n,await tokenVon(n)); if($('#zl')) $('#zl').innerHTML=Object.entries(o).map(([k,v])=>`<li><span class="${v?'ja':'nein'}">${v?'✓':'✗'}</span>${APPS[k].t}${v?'':' · kein Zugriff'}</li>`).join('');
+    const o=await zugriff(n,await tokenVon(n)); if($('#zl')) $('#zl').innerHTML=Object.entries(o).filter(([k])=>frei(n).includes(k)).map(([k,v])=>`<li><span class="${v?'ja':'nein'}">${v?'✓':'✗'}</span>${APPS[k].t}${v?'':' · kein Zugriff'}</li>`).join('');
   }catch(x){if($('#zl')) $('#zl').innerHTML=`<li class="err">${esc(x.message)}</li>`}
 }
 async function widerrufe(n,h){
@@ -131,10 +146,10 @@ async function widerrufe(n,h){
 
 /* ---------- GitHub-Schlüssel hinterlegen oder erneuern ---------- */
 function schluesselDialog(n){
-  const a=n===z.admin, repos=[...new Set(Object.values(APPS).filter(x=>!x.nurAdmin||a).flatMap(x=>x.r(n)))];
-  const u='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Familien-Apps '+n,description:'Einkaufsliste, To-do, Tickets, School Desk',target_name:OWNER,expires_in:'none',contents:'write',...(a?{actions:'write'}:{})});
+  const a=n===z.admin, l=frei(n), repos=[...new Set(['einkaufsliste-daten',...l.flatMap(k=>APPS[k].r(n))])];
+  const u='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Familien-Apps '+n,description:l.map(k=>APPS[k].t).join(', '),target_name:OWNER,expires_in:'none',contents:'write',...(a?{actions:'write'}:{})});
   dialog(`<h3>GitHub-Schlüssel für ${esc(n)}</h3><p><b>1.</b> Bei GitHub anlegen. Name und Rechte sind ausgefüllt. Unter „Repository access“ bitte „Only select repositories“ und diese auswählen:</p>
-    <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}${a?'<li>• die Postfächer der Mieter (nk-postfach-…)</li>':''}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
+    <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}${l.includes('nk')?'<li>• die Postfächer der Mieter (nk-postfach-…)</li>':''}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
     <p><b>2.</b> Den Schlüssel dort kopieren und hier einfügen. Einen vorhandenen Schlüssel aus dem Passwort-Manager können Sie genauso einfügen.</p>
     <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><p class="err" role="alert"></p>
     <div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ko">Speichern</button></div>`);
@@ -165,7 +180,8 @@ async function einrichten(n){
   if(!eintrag(n)) return schluesselDialog(n);
   dialog(`<h3>Gerät für ${esc(n)} einrichten</h3><p class="note">Prüfe den Schlüssel …</p><p class="err" role="alert"></p><button class="btn sec" data-zu>Schließen</button>`);
   try{
-    const t=await tokenVon(n), o=await zugriff(n,t), apps=Object.keys(o).filter(k=>o[k]);
+    const t=await tokenVon(n), o=await zugriff(n,t), apps=frei(n).filter(k=>o[k]);
+    if(!frei(n).length) throw new Error('Für '+n+' ist noch keine App abgehakt.');
     if(!apps.length) throw new Error('Dieser Schlüssel hat auf keine App Zugriff. Bitte unter „Verwalten“ erneuern.');
     const fs=apps.includes('tickets')?familie||(z.fs?await auf(await AES(tk),z.fs).catch(()=>null):null):null;
     const kk=apps.includes('schule')?kalKey()||(z.kk?dec.decode(await auf(await AES(tk),z.kk).catch(()=>new Uint8Array())):''):'';
@@ -175,17 +191,19 @@ async function einrichten(n){
       <p class="note">Meldet an: ${apps.map(k=>APPS[k].t).join(', ')}.${apps.includes('tickets')&&!fs?' Der Familienschlüssel für Tickets fehlt auf diesem Gerät, er muss dort extra eingerichtet werden.':''}${apps.includes('schule')&&!kk?' Der Kalender-Schlüssel für School Desk fehlt auf diesem Gerät.':''} Der Code enthält die Schlüssel. Bitte nur direkt an ${esc(n)} geben und nicht fotografieren.</p><p class="err" role="alert"></p>
       <div class="reihe"><button class="btn sec" id="lk">Link kopieren</button>${navigator.share?'<button class="btn sec" id="lt">Teilen</button>':''}</div><button class="btn" data-zu>Fertig</button>`);
     $('#lk').onclick=e=>mache(e.target,async()=>{await navigator.clipboard.writeText(link);toast('Link kopiert')});
-    if($('#lt')) $('#lt').onclick=()=>navigator.share({title:'Familien-Apps für '+n,url:link}).catch(()=>{});
+    if($('#lt')) $('#lt').onclick=()=>navigator.share({title:'Family Apps für '+n,url:link}).catch(()=>{});
   }catch(x){const e=dlg.querySelector('.err');if(e){e.textContent=x.message;dlg.querySelector('.note').remove()}}
 }
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
 function lesLink(s){try{const v=JSON.parse(dec.decode(unb64u(/#ein=([\w-]+)/.exec(s)[1])));return v.n&&TOK.test(v.t)&&Array.isArray(v.a)?v:null}catch{return null}}
+// Zugänge der Apps in diesem Browser ablegen
+function setze(v,apps){
+  const c=(repo,mehr)=>({owner:OWNER,repo,token:v.t,...mehr}), setz=(k,w)=>apps.includes(k)&&localStorage.setItem(W.CFG[k],JSON.stringify(w));
+  setz('todo',{name:v.n,token:v.t}); setz('tickets',c('tickets-daten')); setz('musterdepot',c('musterdepot',{from:'einkauf'})); setz('schule',{name:v.n,token:v.t});
+  if(!W.mieter()) setz('nk',{rolle:'vermieter',token:v.t});
+}
 function annehmen(v){
   const bisher=W.lies('einkauf.cfg')?.name, apps=v.a.filter(k=>APPS[k]);
-  if(IOS){ // Apps auf dem Home-Bildschirm haben dort je einen eigenen Speicher
-    const inv=b64(enc.encode(JSON.stringify({n:v.n,o:OWNER,r:'einkaufsliste-daten',p:'liste.json',t:v.t})));
-    $('#main').innerHTML=`<div class="eng card"><h3>Hallo ${esc(v.n)}!</h3><p>Auf dem iPhone und iPad wird jede App einzeln eingerichtet. Bitte antippen und der Anleitung folgen:</p>${apps.filter(k=>['einkauf','todo','schule'].includes(k)).map(k=>`<a class="btn" href="${APPS[k].url}#invite=${esc(encodeURIComponent(inv))}">${APPS[k].t}</a>`).join('')}</div>`; return;
-  }
   $('#main').innerHTML=`<div class="eng card"><h3>Hallo ${esc(v.n)}!</h3><p>Dieses Gerät wird angemeldet für: ${apps.map(k=>APPS[k].t).join(', ')}.</p>
     ${bisher&&bisher!==v.n?`<p class="err">Bisher ist hier ${esc(bisher)} angemeldet. Das wird ersetzt.</p>`:''}<label for="gn">Name des Geräts</label><input id="gn" value="${esc(W.typ().split(' · ')[0])}" autocomplete="off"><p class="err" id="fe" role="alert"></p><button class="btn" id="los">Einrichten</button></div>`;
   $('#los').onclick=async e=>{
@@ -197,16 +215,56 @@ function annehmen(v){
         const g=(z.geraete??={})[id]??={seit:W.heute(),apps:{}}; Object.assign(g,{p:v.n,h,typ:W.typ(),name});
       });
       // erst jetzt etwas auf dem Gerät ändern
-      const c=(repo,mehr)=>({owner:OWNER,repo,token:v.t,...mehr}), setz=(k,w)=>localStorage.setItem(W.CFG[k],JSON.stringify(w));
       if(v.a.includes('tickets')&&v.f) await kv('readwrite',s=>s.put(unb64u(v.f),'neuerRoh'));
-      setz('einkauf',c('einkaufsliste-daten',{path:'liste.json',name:v.n}));
-      if(v.a.includes('todo')) setz('todo',{name:v.n,token:v.t}); if(v.a.includes('tickets')) setz('tickets',c('tickets-daten')); if(v.a.includes('musterdepot')) setz('musterdepot',c('musterdepot',{from:'einkauf'}));
-      if(v.a.includes('schule')){setz('schule',{name:v.n,token:v.t});if(/^[\w-]{43}$/.test(v.k||'')) localStorage.setItem('ka.kalkey',v.k)}
-      if(v.a.includes('nk')&&!W.mieter()) setz('nk',{rolle:'vermieter',token:v.t});
+      localStorage.setItem(W.CFG.einkauf,JSON.stringify({owner:OWNER,repo:'einkaufsliste-daten',path:'liste.json',name:v.n,token:v.t}));
+      setze(v,v.a); if(v.a.includes('schule')&&/^[\w-]{43}$/.test(v.k||'')) localStorage.setItem('ka.kalkey',v.k);
       localStorage.setItem(W.OK,h);
-      $('#main').innerHTML=`<div class="eng card"><h3>Fertig, ${esc(v.n)}!</h3><p>Dieses Gerät ist angemeldet. App öffnen und im Browser-Menü „Zum Startbildschirm hinzufügen“ oder „Installieren“ wählen:</p>${apps.map(k=>`<a class="btn sec" href="${APPS[k].url}">${APPS[k].t}</a>`).join('')}</div>`;
+      await zeigApps(v.n,v.t,apps,`Fertig, ${v.n}!`);
     }catch(x){$('#fe').textContent=x.status===401?'GitHub lehnt den Schlüssel in diesem Link ab. Bitte einen neuen Link geben lassen.':x.status===404?'Der Schlüssel in diesem Link hat keinen Zugriff.':x instanceof TypeError?'Keine Verbindung zu GitHub.':x.message;e.target.disabled=false}
   };
+}
+
+/* ---------- Apps einer Person: antippen kopiert den Link und zeigt, wie daraus eine App auf dem Startbildschirm wird ---------- */
+const UA=navigator.userAgent, MACSAFARI=!IOS&&/Macintosh/.test(UA)&&!/Chrome|Firefox|Edg/.test(UA);
+// Hier hat jede installierte App einen eigenen Speicher, der Link muss die Anmeldung also mitbringen
+const EIGEN=IOS||MACSAFARI, KANN=['einkauf','todo','schule','tickets'];
+async function appLinks(n,t,apps){
+  const o={}, h=EIGEN&&await W.hash(t), f=EIGEN&&apps.includes('tickets')?await familienKey():null, k=kalKey();
+  for(const a of apps){
+    o[a]=location.origin+APPS[a].url; if(!EIGEN||!KANN.includes(a)) continue;
+    // z: gilt als weiteres Gerät (zugang.ok), sonst nähme die App einen schon benutzten Schlüssel nicht an
+    o[a]+=a==='tickets'?'#ein='+b64u(enc.encode(JSON.stringify({n,t,a:[a],...(f?{f:b64u(f)}:{}),...(k?{k}:{})})))
+      :'#invite='+b64(enc.encode(JSON.stringify({n,o:OWNER,r:'einkaufsliste-daten',p:'liste.json',t,z:h})))+(a==='schule'&&k?'&kk='+k:'');
+  }
+  return o;
+}
+function anleitung(k){
+  const T=`„${APPS[k].t}“`, B=/Edg/.test(UA)?'Edge':/SamsungBrowser/.test(UA)?'Samsung Internet':/Firefox/.test(UA)?'Firefox':'Chrome';
+  const drin=KANN.includes(k)?'<b>Einladungslink einfügen</b> antippen. Eine Nachfrage mit <b>Einsetzen</b> bestätigen.':'den GitHub-Schlüssel eingeben.';
+  if(IOS) return [/iPad/.test(W.typ())?'iPad':'iPhone',['Safari öffnen und einen neuen Tab anlegen. Das Adressfeld gedrückt halten und <b>Einsetzen und öffnen</b> wählen.',
+    '<b>Teilen</b> antippen (Quadrat mit Pfeil nach oben). Ist es nicht zu sehen, zuerst <b>•••</b> antippen.','<b>Zum Home-Bildschirm</b> wählen, dann <b>Hinzufügen</b>.',`${T} auf dem Home-Bildschirm öffnen und dort ${drin}`]];
+  if(MACSAFARI) return ['Mac mit Safari',['Neuen Tab öffnen, den Link mit <b>⌘ V</b> in die Adresszeile einfügen und Enter drücken.','Im Menü <b>Ablage</b> den Punkt <b>Zum Dock hinzufügen</b> wählen.',`${T} aus dem Dock öffnen. Falls die App nach der Anmeldung fragt, dort ${drin}`]];
+  if(/Android/.test(UA)){
+    const l=[`${B} öffnen. Die Adresszeile gedrückt halten, <b>Einfügen</b> wählen und die Adresse öffnen.`];
+    if(B==='Samsung Internet') l.push('Das Menü <b>☰</b> unten rechts öffnen und <b>Seite hinzufügen zu</b>, dann <b>Startbildschirm</b> wählen.');
+    else l.push(`Das Menü <b>⋮</b> ${B==='Chrome'?'oben rechts ':''}öffnen und <b>Zum Startbildschirm hinzufügen</b> oder <b>App installieren</b> wählen.`,'Mit <b>Installieren</b> oder <b>Hinzufügen</b> bestätigen.');
+    return ['Android mit '+B,[...l,`${T} vom Startbildschirm öffnen. Angemeldet ist sie schon.`]];
+  }
+  const strg=/Mac/.test(UA)?'⌘ V':'Strg + V', auf=`Neuen Tab in ${B} öffnen, den Link mit <b>${strg}</b> in die Adresszeile einfügen und Enter drücken.`;
+  if(B==='Firefox') return ['Computer mit Firefox',[auf,'Die Seite mit dem Stern in der Adresszeile als Lesezeichen speichern. Als eigene App installieren lässt sie sich in Chrome oder Edge, dort muss das Gerät einmal eigens angemeldet werden.']];
+  return ['Computer mit '+B,[auf,'Rechts in der Adresszeile das <b>Installieren</b>-Symbol anklicken. '+(B==='Edge'?'Fehlt es: Menü <b>⋯</b>, <b>Weitere Tools</b>, <b>Apps</b>, <b>Diese Website als App installieren</b>.':'Fehlt es: Menü <b>⋮</b>, <b>Streamen, speichern und teilen</b>, <b>Seite als App installieren</b>.'),`Mit <b>Installieren</b> bestätigen. ${T} startet danach wie ein Programm und ist schon angemeldet.`]];
+}
+async function zeigApps(n,t,apps,titel,fuss=''){
+  const links=await appLinks(n,t,apps); // vorher berechnen: Safari erlaubt das Kopieren nur unmittelbar beim Antippen
+  karte(`<h3>${esc(titel)}</h3>${apps.length?`<p>App antippen. Der Link wird kopiert, und eine Anleitung zeigt, wie die App auf den ${IOS?'Home-Bildschirm':/Android/.test(UA)?'Startbildschirm':'Computer'} kommt.</p><div class="apps">${apps.map(k=>`<button class="app" data-app="${k}">${bild(k)}<span>${APPS[k].t}</span></button>`).join('')}</div>`:'<p>Für dich ist noch keine App freigegeben.</p>'}${fuss}`);
+  const kopiere=async l=>{try{await navigator.clipboard.writeText(l);return true}catch{return false}};
+  document.querySelectorAll('[data-app]').forEach(b=>b.onclick=async()=>{
+    const k=b.dataset.app, l=links[k], ok=await kopiere(l), [geraet,schritte]=anleitung(k), installiert=matchMedia('(display-mode:standalone)').matches||navigator.standalone;
+    dialog(`<div class="kopf">${bild(k)}<div><h3>${APPS[k].t}</h3><p class="note">${geraet}</p></div></div><p class="${ok?'ok':'err'}" role="status">${ok?'✓ Der Link ist kopiert.':'Der Link ließ sich nicht kopieren. Bitte hier markieren und kopieren:'}</p>${ok?'':`<input readonly value="${esc(l)}" aria-label="Link">`}
+      <ol>${schritte.map(x=>`<li>${x}</li>`).join('')}</ol>${EIGEN&&KANN.includes(k)?'<p class="note">Der Link enthält den persönlichen Schlüssel. Bitte nicht weitergeben.</p>':''}
+      <div class="reihe"><button class="btn sec" id="nk">Noch einmal kopieren</button>${IOS&&installiert?'':`<a class="btn sec" href="${esc(APPS[k].url)}"${EIGEN?' target="_blank" rel="noopener"':''}>Nur öffnen</a>`}</div><button class="btn" data-zu>Schließen</button>`);
+    dlg.scrollTop=0; $('#nk').onclick=async()=>toast(await kopiere(l)?'Link kopiert':'Kopieren ging nicht');
+  });
 }
 
 /* ---------- Start ---------- */
@@ -229,10 +287,13 @@ async function laden(){
     const [a,l]=await Promise.all([W.lade(cfg.token).catch(e=>{if(e.status===404) return null;throw e}),holeJson('einkaufsliste-daten',cfg.token)]);
     liste=l.d; ich=liste.geraete?.[meinHash]?.name||cfg.name||''; admin=liste.geraete?.[meinHash]?.rolle==='admin';
     if(a&&W.gesperrt(a.z,W.geraet(),ich,meinHash)){await W.abmelden();return gesperrt()}
-    if(!admin) return karte(`<h3>Hallo ${esc(ich)}!</h3><p>Dieses Gerät ist angemeldet.${a?.z.geraete?.[W.geraet()]?' Zuletzt benutzt: '+esc(benutzt(a.z.geraete[W.geraet()]))+'.':''}</p><p class="note">Verwalten lässt sich alles nur mit dem Administrator-Schlüssel.</p>${appListe()}`);
+    if(!admin){
+      const apps=frei(ich,a?.z), v={n:ich,t:cfg.token}; setze(v,apps.filter(k=>!W.lies(W.CFG[k])?.token)); // nachträglich abgehakte Apps gleich mit anmelden
+      return zeigApps(ich,cfg.token,apps,`Hallo ${ich}!`,`<p class="note fuss">Dieses Gerät ist angemeldet.${a?.z.geraete?.[W.geraet()]?' Zuletzt benutzt: '+esc(benutzt(a.z.geraete[W.geraet()]))+'.':''} Welche Apps hier stehen, legt der Administrator fest.</p>`);
+    }
     // To-do und School Desk merken sich die Rolle; nach einem Schlüsselwechsel kann dort noch „mitglied“ stehen
     for(const k of ['todo','schule']){const c=W.lies(W.CFG[k]);if(c?.token===cfg.token&&c.rolle!=='admin') localStorage.setItem(W.CFG[k],JSON.stringify({...c,rolle:'admin'}))}
-    if(!a){karte(`<h3>Schlüssel verwalten</h3><p>Hier sehen Sie, wer welche App auf welchem Gerät benutzt, richten neue Geräte per QR-Code ein und sperren Geräte.</p><p class="note">Die GitHub-Schlüssel werden verschlüsselt in „einkaufsliste-daten“ abgelegt und lassen sich nur mit Ihrem eigenen Schlüssel öffnen. Zunächst werden nur Ihre Geräte erfasst.</p><p class="err" id="fe" role="alert"></p><button class="btn" id="an">Einschalten</button>`);
+    if(!a){karte(`<h3>Family Apps verwalten</h3><p>Hier sehen Sie, wer welche App auf welchem Gerät benutzt, richten neue Geräte per QR-Code ein und sperren Geräte.</p><p class="note">Die GitHub-Schlüssel werden verschlüsselt in „einkaufsliste-daten“ abgelegt und lassen sich nur mit Ihrem eigenen Schlüssel öffnen. Zunächst werden nur Ihre Geräte erfasst.</p><p class="err" id="fe" role="alert"></p><button class="btn" id="an">Einschalten</button>`);
       $('#an').onclick=async e=>{e.target.disabled=true;try{await einschalten()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};return}
     try{tk=await tresorAuf(a.z,cfg.token)}catch{return neuerTresor(a.z)}
     z=a.z; familie=await familienKey();

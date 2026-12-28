@@ -1,4 +1,4 @@
-# Schlüssel
+# Family Apps (bis 28.12.2026 „Schlüssel“)
 
 - Öffentliches Repo: nie Schlüssel, Geräte-Kennungen oder andere Daten der Familie einchecken.
 - Daten: `einkaufsliste-daten/zugang.json`. `geraete[<einkauf.device>]` = {p, h, typ, name, seit, apps:{app:Tag}, gesperrt}, `sperre[Name]` = {am, h:[Token-Hashes]}, `keys[<Token-Hash>]` = verschlüsselter GitHub-Schlüssel, `fs` = verschlüsselter Familienschlüssel (Tickets), `kk` = verschlüsselter Kalender-Schlüssel (School Desk), `fuer` = `admin`|`alle` (wessen Nutzung erfasst wird).
@@ -10,3 +10,7 @@
 - Einrichtungs-Link `#ein=`: {n, t, a, f, k} als base64url. Steht nur hinter dem #, sofort aus der Adresse entfernen.
 - Nebenkosten: Mieter haben eigene Schlüssel (`nk.cfg` mit `rolle:"mieter"`). `Wache.mieter()` schützt sie: nie erfassen, nie abmelden, `nk.cfg` nie überschreiben.
 - `localStorage`, IndexedDB und Caches gehören allen Apps unter ntsv2014.github.io gemeinsam. Caches hier beginnen mit `schluessel-v`.
+- Name in der Oberfläche „Family Apps“. Repo, Adresse `/schluessel/`, Manifest-`id` und Cache-Namen bleiben: Alle Apps laden `wache.js` von dort, und installierte Fassungen hängen an der Adresse.
+- `zugang.json` `frei[Name]` = [App-Kürzel]: welche Apps eine Person bekommt. Fehlt der Eintrag, gilt `frei()` (alle ohne `nurAdmin`, für den Administrator alle). Steuert Mitgliederansicht, Einrichtungs-Link und Repo-Liste, ist keine Sperre.
+- Mitgliederansicht `zeigApps()`: Kacheln mit den Symbolen der Apps (Ingos Vorgabe), Antippen kopiert den Link und zeigt `anleitung()` je Gerät und Browser.
+- iPhone, iPad und Safari am Mac (`EIGEN`): Installierte Apps haben einen eigenen Speicher. Der Link trägt dort die Anmeldung (`#invite=` mit `z` = Token-Hash für `zugang.ok`, School Desk zusätzlich `&kk=`, Tickets `#ein=`). Sonst nur die Adresse ohne Schlüssel.
