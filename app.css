@@ -52,7 +52,8 @@ h3{margin:0 0 10px;font-size:18px}
 .kopf h3,.kopf .note{margin:0}
 .ok{color:#1d8a4b;font-weight:600;margin:12px 0 0}
 @media(prefers-color-scheme:dark){.ok{color:#6fd39a}}
-.ok.da{font-size:14px;margin:0 0 10px}
+.app.aus img{filter:grayscale(1);opacity:.35}
+.app.aus span{color:var(--mute)}
 dialog ol{margin:10px 0;padding-left:22px}
 dialog ol li{padding:4px 0}
 .fuss{margin:16px 0 0}

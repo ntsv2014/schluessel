@@ -90,7 +90,19 @@ const frage=(titel,text,ja,f,rot=true)=>{dialog(`<h3>${esc(titel)}</h3><p>${text
 
 /* ---------- Übersicht ---------- */
 const personen=()=>[...new Set([z.admin,...Object.values(liste.geraete||{}).map(g=>g.name),...Object.values(z.keys||{}).map(k=>k.n),...Object.values(z.geraete||{}).map(g=>g.p)].filter(Boolean))].sort((a,b)=>(b===z.admin)-(a===z.admin)||a.localeCompare(b,'de'));
-const gName=g=>g.name||g.typ||'Gerät';
+const art=g=>(g.typ||'Gerät').split(' · ')[0], gName=g=>g.name||art(g);
+/* Geräte einer Person. Auf iPhone und iPad hat jede App auf dem Home-Bildschirm einen eigenen Speicher und damit eine eigene Kennung:
+   dort zählen alle Einträge derselben Art als ein Gerät. */
+function geraeteVon(n){
+  const o={};
+  for(const [id,g] of Object.entries(z.geraete||{})){
+    if(g.p!==n) continue; const a=art(g), k=/^(iPhone|iPad)$/.test(a)?a:id, x=o[k]??={ids:[],p:n,typ:g.typ,seit:g.seit,apps:{}};
+    x.ids.push(id); if(g.name&&(!x.name||x.name===a)) x.name=g.name; // ein selbst vergebener Name geht vor
+    if(g.seit&&(!x.seit||g.seit<x.seit)) x.seit=g.seit; if(g.gesperrt) x.gesperrt=g.gesperrt;
+    for(const [q,d] of Object.entries(g.apps||{})) if(!x.apps[q]||d>x.apps[q]) x.apps[q]=d;
+  }
+  return Object.values(o).sort((a,b)=>letzte(b).localeCompare(letzte(a)));
+}
 const benutzt=g=>Object.entries(g.apps||{}).sort((a,b)=>b[1].localeCompare(a[1])).map(([k,d])=>`${APPS[k]?.t||k} ${datum(d)}`).join(' · ')||'noch nicht benutzt';
 const letzte=g=>Object.values(g.apps||{}).sort().pop()||'';
 // Apps als Kacheln mit ihrem Symbol
@@ -98,7 +110,7 @@ const bild=k=>`<img src="${APPS[k].url}icon-192.png" alt="" width="60" height="6
 // Apps, die auf diesem Gerät angemeldet sind, zum Öffnen
 const appListe=()=>{const l=Object.keys(APPS).filter(k=>W.lies(W.CFG[k])?.token&&!(k==='nk'&&W.mieter()));return l.length?`<h2>Apps auf diesem Gerät</h2><div class="apps">${l.map(k=>`<a class="app" href="${APPS[k].url}">${bild(k)}<span>${APPS[k].t}</span></a>`).join('')}</div>`:''};
 const genutzt=(n,k)=>Object.values(z.geraete||{}).filter(g=>g.p===n&&g.apps?.[k]).map(g=>g.apps[k]).sort().pop();
-const auswahl=n=>{const f=frei(n);return `<div class="apps wahl" role="group" aria-label="Apps für ${esc(n)}">${Object.keys(APPS).map(k=>{const d=genutzt(n,k),an=f.includes(k);return `<button class="app" role="checkbox" aria-checked="${an}" data-f="${k}" data-n="${esc(n)}">${bild(k)}<span>${APPS[k].t}</span><small>${d?datum(d):an?'nie genutzt':'–'}</small></button>`}).join('')}</div>`};
+const auswahl=n=>{const f=frei(n);return `<div class="apps wahl" role="group" aria-label="Apps für ${esc(n)}">${Object.keys(APPS).map(k=>{const d=genutzt(n,k),an=f.includes(k);return `<button class="app" role="checkbox" aria-checked="${an}" data-f="${k}">${bild(k)}<span>${APPS[k].t}</span><small>${d?datum(d):an?'nie genutzt':'–'}</small></button>`}).join('')}</div>`};
 async function umschalten(n,k){
   const an=!frei(n).includes(k);
   await aendere(`Apps für ${n} geändert`,z=>{const l=frei(n,z).filter(x=>x!==k);(z.frei??={})[n]=an?[...l,k]:l});
@@ -111,50 +123,53 @@ function zeichne(){
   if(!z) return;
   const al=appListe();
   $('#main').innerHTML=`${al&&`<section class="card oben">${al}</section>`}<div class="gitter">${personen().map(n=>{
-    const ds=Object.entries(z.geraete||{}).filter(([,g])=>g.p===n).sort((a,b)=>letzte(b[1]).localeCompare(letzte(a[1]))), sp=z.sperre?.[n];
+    const ds=geraeteVon(n), sp=z.sperre?.[n];
     return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}</h2>
-      ${auswahl(n)}
-      ${eintrag(n)?'<p class="ok da">✓ Schlüssel hinterlegt</p>':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
-      ${ds.map(([id,g])=>`<button class="g" data-g="${esc(id)}"><span><b>${esc(gName(g))}</b>${id===W.geraet()?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${esc(benutzt(g))}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}
+      ${eintrag(n)?'':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
+      ${ds.map(g=>`<button class="g" data-g="${esc(g.ids[0])}"><span><b>${esc(gName(g))}</b>${g.ids.includes(W.geraet())?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${letzte(g)?'zuletzt '+datum(letzte(g)):'noch nicht benutzt'}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}
       <div class="reihe"><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät einrichten</button><button class="btn sec" data-p="${esc(n)}">Verwalten</button></div></section>`}).join('')}
     <section class="card"><h2>Übersicht</h2><p class="note">${z.fuer==='alle'?'Eingeschaltet für die ganze Familie. Jedes Gerät trägt einmal am Tag je App ein, dass sie benutzt wurde. Uhrzeiten und Inhalte werden nicht erfasst.':`Zurzeit werden nur Ihre eigenen Geräte erfasst. Für die ganze Familie wird je Gerät und App der letzte Tag der Benutzung gespeichert, keine Uhrzeiten oder Inhalte.`}</p>
       <button class="btn sec" id="fuer">${z.fuer==='alle'?'Nur noch meine Geräte':'Für die ganze Familie einschalten'}</button><button class="btn sec" id="neuP">Person hinzufügen</button></section></div>`;
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>zeigGeraet(b.dataset.g));
   document.querySelectorAll('[data-ein]').forEach(b=>b.onclick=()=>einrichten(b.dataset.ein));
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>zeigPerson(b.dataset.p));
-  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,()=>umschalten(b.dataset.n,b.dataset.f)));
   $('#fuer').onclick=e=>mache(e.target,()=>aendere('Übersicht umgestellt',z=>{z.fuer=z.fuer==='alle'?'admin':'alle'}));
   $('#neuP').onclick=()=>{dialog(`<h3>Person hinzufügen</h3><label for="nn">Name</label><input id="nn" autocomplete="off"><p class="err" role="alert"></p><div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ja">Weiter</button></div>`);
     $('#ja').onclick=()=>{const n=$('#nn').value.trim();if(n) schluesselDialog(personen().find(p=>p.toLowerCase()===n.toLowerCase())||n)}};
 }
 function zeigGeraet(id){
-  const g=z.geraete[id], selbst=id===W.geraet();
-  dialog(`<h3>${esc(gName(g))}</h3><p class="note">${esc(g.p)} · ${esc(g.typ||'')}<br>eingerichtet ${datum(g.seit)}<br>${esc(benutzt(g))}</p>
+  const g=geraeteVon(z.geraete[id].p).find(g=>g.ids.includes(id)), ids=g.ids, selbst=ids.includes(W.geraet());
+  const l=Object.keys(APPS).filter(k=>g.apps[k]||frei(g.p).includes(k)), alle=(z,f)=>ids.forEach(i=>z.geraete?.[i]&&f(z.geraete[i]));
+  dialog(`<h3>${esc(gName(g))}</h3><p class="note">${esc(g.p)} · ${esc(ids.length>1?art(g):g.typ||'')} · eingerichtet ${datum(g.seit)}</p>
+    <div class="apps">${l.map(k=>`<div class="app${g.apps[k]?'':' aus'}">${bild(k)}<span>${APPS[k].t}</span><small>${g.apps[k]?datum(g.apps[k]):'nie genutzt'}</small></div>`).join('')}</div>
     <label for="gn">Name des Geräts</label><input id="gn" value="${esc(g.name||'')}" placeholder="z. B. Lenovo" autocomplete="off"><p class="err" role="alert"></p>
     <button class="btn" id="gs">Speichern</button>
     ${selbst?'<p class="note">Dieses Gerät benutzen Sie gerade, deshalb lässt es sich hier nicht sperren.</p>':`<button class="btn ${g.gesperrt?'sec':'rot'}" id="gb">${g.gesperrt?'Entsperren':'Gerät sperren'}</button>${g.gesperrt?'':'<button class="btn sec" id="gw">Aus der Liste entfernen</button>'}`}
     <button class="btn sec" data-zu>Schließen</button>`);
-  $('#gs').onclick=e=>mache(e.target,async()=>{const n=$('#gn').value.trim();await aendere('Gerät benannt',z=>{if(!z.geraete?.[id]) return false;z.geraete[id].name=n});dlg.close()});
+  $('#gs').onclick=e=>mache(e.target,async()=>{const n=$('#gn').value.trim();await aendere('Gerät benannt',z=>alle(z,x=>x.name=n));dlg.close()});
   if(selbst) return;
-  $('#gb').onclick=e=>g.gesperrt?mache(e.target,async()=>{await aendere('Gerät entsperrt',z=>{delete z.geraete[id].gesperrt});dlg.close();toast('Entsperrt. Das Gerät jetzt neu einrichten.')})
-    :frage('Gerät sperren?',`„${esc(gName(g))}“ wird beim nächsten Öffnen einer App abgemeldet und lässt sich nicht neu anmelden, bis Sie es entsperren.</p><p class="note">Bei Verlust oder Diebstahl zusätzlich unter „Verwalten“ den Schlüssel der Person widerrufen. Erst das sperrt sicher.`,'Sperren',()=>aendere('Gerät gesperrt',z=>{z.geraete[id].gesperrt=W.heute()}));
-  if($('#gw')) $('#gw').onclick=e=>mache(e.target,async()=>{await aendere('Gerät entfernt',z=>{delete z.geraete[id]});dlg.close()});
+  $('#gb').onclick=e=>g.gesperrt?mache(e.target,async()=>{await aendere('Gerät entsperrt',z=>alle(z,x=>delete x.gesperrt));dlg.close();toast('Entsperrt. Das Gerät jetzt neu einrichten.')})
+    :frage('Gerät sperren?',`„${esc(gName(g))}“ wird beim nächsten Öffnen einer App abgemeldet und lässt sich nicht neu anmelden, bis Sie es entsperren.</p><p class="note">Bei Verlust oder Diebstahl zusätzlich unter „Verwalten“ den Schlüssel der Person widerrufen. Erst das sperrt sicher.`,'Sperren',()=>aendere('Gerät gesperrt',z=>alle(z,x=>x.gesperrt=W.heute())));
+  if($('#gw')) $('#gw').onclick=e=>mache(e.target,async()=>{await aendere('Gerät entfernt',z=>{for(const i of ids) delete z.geraete?.[i]});dlg.close()});
 }
 async function zeigPerson(n){
   const e=eintrag(n), sp=z.sperre?.[n], selbst=n===z.admin;
-  dialog(`<h3>${esc(n)}</h3>${e?`<p class="note">GitHub-Schlüssel hinterlegt ${datum(e[1].am)}</p><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
+  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div>${e?`<p class="note">GitHub-Schlüssel hinterlegt ${datum(e[1].am)}</p><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
     <button class="btn sec" id="ps">${e?'Schlüssel erneuern':'Schlüssel hinterlegen'}</button>
     ${selbst?'':`<button class="btn ${sp?'sec':'rot'}" id="pb">${sp?'Person entsperren':'Person sperren'}</button>${e?'<button class="btn rot" id="pw">Schlüssel endgültig widerrufen</button>':''}`}
     <button class="btn sec" data-zu>Schließen</button>`);
+  const male=()=>{if(!$('#pa')) return; $('#pa').innerHTML=auswahl(n); dlg.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,async()=>{await umschalten(n,b.dataset.f);male();pruefe()}))};
+  const pruefe=async()=>{if(e) try{
+    const o=Object.entries(await zugriff(n,await tokenVon(n))).filter(([k])=>frei(n).includes(k)), nein=o.filter(([,v])=>!v);
+    if($('#zl')) $('#zl').innerHTML=nein.map(([k])=>`<li><span class="nein">✗</span>${APPS[k].t} · kein Zugriff</li>`).join('')||'<li><span class="ja">✓</span>Zugriff auf alle abgehakten Apps</li>';
+  }catch(x){if($('#zl')) $('#zl').innerHTML=`<li class="err">${esc(x.message)}</li>`}};
+  male(); pruefe();
   $('#ps').onclick=()=>schluesselDialog(n);
   if(!selbst){
     $('#pb').onclick=ev=>sp?mache(ev.target,async()=>{await aendere('Person entsperrt',z=>{delete z.sperre[n]});dlg.close();toast('Entsperrt. Die Geräte jetzt neu einrichten.')})
       :frage(n+' sperren?','Alle Geräte werden beim nächsten Öffnen einer App abgemeldet. Das lässt sich wieder aufheben.','Sperren',()=>aendere('Person gesperrt',z=>{(z.sperre??={})[n]={am:W.heute(),h:[...new Set([...Object.entries(liste.geraete||{}).filter(([,g])=>g.name===n).map(([h])=>h),...Object.entries(z.keys||{}).filter(([,k])=>k.n===n).map(([h])=>h),...Object.values(z.geraete||{}).filter(g=>g.p===n).map(g=>g.h)])].filter(h=>h&&h!==meinHash)}}));
     if(e) $('#pw').onclick=()=>frage('Schlüssel widerrufen?',`GitHub macht den Schlüssel von ${esc(n)} sofort und für immer ungültig, auf allen Geräten. Danach braucht ${esc(n)} einen neuen.`,'Endgültig widerrufen',()=>widerrufe(n,e[0]));
   }
-  if(e) try{
-    const o=await zugriff(n,await tokenVon(n)); if($('#zl')) $('#zl').innerHTML=Object.entries(o).filter(([k])=>frei(n).includes(k)).map(([k,v])=>`<li><span class="${v?'ja':'nein'}">${v?'✓':'✗'}</span>${APPS[k].t}${v?'':' · kein Zugriff'}</li>`).join('');
-  }catch(x){if($('#zl')) $('#zl').innerHTML=`<li class="err">${esc(x.message)}</li>`}
 }
 async function widerrufe(n,h){
   const t=await tokenVon(n); let r=null;
