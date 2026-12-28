@@ -160,7 +160,8 @@ function zeigGeraet(id){
 }
 async function zeigPerson(n){
   const e=eintrag(n), sp=z.sperre?.[n], selbst=n===z.admin;
-  dialog(`<h3>${esc(n)}</h3><div id="pa"></div><div class="texte"><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p>${e?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div><p class="note" id="zl">Prüfe Zugriff …</p>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}</div><p class="err" role="alert"></p>
+  const ablauf=e&&(selbst||/^\d/.test(e[1].bis||'')); // Die Schlüssel der Familie laufen nicht ab, dann keine Zeile
+  dialog(`<h3>${esc(n)}</h3><div id="pa"></div><div class="texte"><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p>${e?`${ablauf?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div>`:''}<p class="note" id="zl">Prüfe Zugriff …</p>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}</div><p class="err" role="alert"></p>
     <button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>
     <button class="btn sec" id="ps">${e?'Schlüssel erneuern':'Schlüssel hinterlegen'}</button>
     ${selbst?'':`<button class="btn ${sp?'sec':'rot'}" id="pb">${sp?'Person entsperren':'Person sperren'}</button>${e?'<button class="btn rot" id="pw">Schlüssel endgültig widerrufen</button>':''}`}`);
@@ -171,7 +172,7 @@ async function zeigPerson(n){
   }catch(x){if($('#zl')) $('#zl').innerHTML=`<span class="nein">${esc(x.message)}</span>`}};
   male(); pruefe();
   dlg.querySelector('[data-ein]').onclick=()=>einrichten(n);
-  if(e) $('#kg').onclick=()=>{
+  if(ablauf) $('#kg').onclick=()=>{
     $('#kb').innerHTML=`<label for="kd">GitHub-Schlüssel gültig bis</label><div class="name"><input id="kd" type="date" value="${/^\d/.test(e[1].bis||'')?esc(e[1].bis):''}"><button class="btn" id="ks">Speichern</button></div><button class="btn sec" id="kn">Läuft nicht ab</button><a class="btn sec" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Bei GitHub nachsehen</a>`;
     const sichere=(b,bis)=>mache(b,async()=>{await aendere('Ablauf eingetragen',z=>{if(!z.keys?.[e[0]]) return false;z.keys[e[0]].bis=bis});zeigPerson(n)});
     $('#ks').onclick=x=>{if($('#kd').value) sichere(x.target,$('#kd').value)}; $('#kn').onclick=x=>sichere(x.target,'nie');
@@ -200,7 +201,7 @@ function schluesselDialog(n){
   dialog(`<h3>GitHub-Schlüssel für ${esc(n)}</h3>${eintrag(n)||!vonSelbst(n)?'':`<p>${vonSelbst(n)} Danach diese Seite neu laden.</p><p class="note">Nur wenn ${esc(n)} noch nirgends angemeldet ist, hier von Hand:</p>`}<p><b>1.</b> Bei GitHub anlegen. Name und Rechte sind ausgefüllt. Unter „Repository access“ bitte „Only select repositories“ und diese auswählen:</p>
     <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}${l.includes('nk')?'<li>• die Postfächer der Mieter (nk-postfach-…)</li>':''}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
     <p><b>2.</b> Den Schlüssel dort kopieren und hier einfügen. Einen vorhandenen Schlüssel aus dem Passwort-Manager können Sie genauso einfügen.</p>
-    <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><label for="kd">Gültig bis (leer lassen, wenn unbekannt)</label><input id="kd" type="date"><p class="err" role="alert"></p>
+    <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><label for="kd">Gültig bis (leer lassen, wenn er nicht abläuft)</label><input id="kd" type="date"><p class="err" role="alert"></p>
     <div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ko">Speichern</button></div>`);
   $('#ko').onclick=e=>mache(e.target,async()=>{
     const t=rein($('#kt').value); if(!TOK.test(t)) throw new Error('Das ist kein GitHub-Schlüssel. Er beginnt mit „github_pat_“.');
