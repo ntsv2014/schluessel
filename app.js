@@ -160,7 +160,8 @@ function zeigGeraet(id){
 }
 async function zeigPerson(n){
   const e=eintrag(n), sp=z.sperre?.[n], selbst=n===z.admin;
-  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>${e?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
+  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div>${e?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
+    <button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>
     <button class="btn sec" id="ps">${e?'Schlüssel erneuern':'Schlüssel hinterlegen'}</button>
     ${selbst?'':`<button class="btn ${sp?'sec':'rot'}" id="pb">${sp?'Person entsperren':'Person sperren'}</button>${e?'<button class="btn rot" id="pw">Schlüssel endgültig widerrufen</button>':''}`}`);
   const male=()=>{if(!$('#pa')) return; $('#pa').innerHTML=auswahl(n); dlg.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,async()=>{await umschalten(n,b.dataset.f);male();pruefe()}))};
