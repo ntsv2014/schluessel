@@ -32,6 +32,10 @@ h3{margin:0 0 10px;font-size:18px}
 .btn:disabled{opacity:.5}
 .reihe{display:flex;gap:8px}
 .reihe .btn{flex:1 1 auto;width:auto;white-space:nowrap}
+.oben{margin-bottom:12px}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.apps .btn{margin:0}
+@media(min-width:760px){.apps{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
 label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 input{width:100%;min-height:46px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px}
 dialog{border:0;border-radius:18px;background:var(--card);color:var(--fg);padding:20px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}

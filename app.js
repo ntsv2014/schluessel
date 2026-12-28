@@ -70,9 +70,12 @@ const personen=()=>[...new Set([z.admin,...Object.values(liste.geraete||{}).map(
 const gName=g=>g.name||g.typ||'Gerät';
 const benutzt=g=>Object.entries(g.apps||{}).sort((a,b)=>b[1].localeCompare(a[1])).map(([k,d])=>`${APPS[k]?.t||k} ${datum(d)}`).join(' · ')||'noch nicht benutzt';
 const letzte=g=>Object.values(g.apps||{}).sort().pop()||'';
+// Apps, die auf diesem Gerät angemeldet sind, zum Öffnen
+const appListe=()=>{const l=Object.keys(APPS).filter(k=>W.lies(W.CFG[k])?.token&&!(k==='nk'&&W.mieter()));return l.length?`<h2>Apps auf diesem Gerät</h2><div class="apps">${l.map(k=>`<a class="btn sec" href="${APPS[k].url}">${APPS[k].t}</a>`).join('')}</div>`:''};
 function zeichne(){
   if(!z) return;
-  $('#main').innerHTML=`<div class="gitter">${personen().map(n=>{
+  const al=appListe();
+  $('#main').innerHTML=`${al&&`<section class="card oben">${al}</section>`}<div class="gitter">${personen().map(n=>{
     const ds=Object.entries(z.geraete||{}).filter(([,g])=>g.p===n).sort((a,b)=>letzte(b[1]).localeCompare(letzte(a[1]))), sp=z.sperre?.[n];
     return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}</h2>
       ${eintrag(n)?'':'<p class="note">Der GitHub-Schlüssel ist hier noch nicht hinterlegt. Zum Einrichten neuer Geräte wird er einmal gebraucht.</p>'}
@@ -226,7 +229,7 @@ async function laden(){
     const [a,l]=await Promise.all([W.lade(cfg.token).catch(e=>{if(e.status===404) return null;throw e}),holeJson('einkaufsliste-daten',cfg.token)]);
     liste=l.d; ich=liste.geraete?.[meinHash]?.name||cfg.name||''; admin=liste.geraete?.[meinHash]?.rolle==='admin';
     if(a&&W.gesperrt(a.z,W.geraet(),ich,meinHash)){await W.abmelden();return gesperrt()}
-    if(!admin) return karte(`<h3>Hallo ${esc(ich)}!</h3><p>Dieses Gerät ist angemeldet.${a?.z.geraete?.[W.geraet()]?' Zuletzt benutzt: '+esc(benutzt(a.z.geraete[W.geraet()]))+'.':''}</p><p class="note">Verwalten lässt sich alles nur mit dem Administrator-Schlüssel.</p>`);
+    if(!admin) return karte(`<h3>Hallo ${esc(ich)}!</h3><p>Dieses Gerät ist angemeldet.${a?.z.geraete?.[W.geraet()]?' Zuletzt benutzt: '+esc(benutzt(a.z.geraete[W.geraet()]))+'.':''}</p><p class="note">Verwalten lässt sich alles nur mit dem Administrator-Schlüssel.</p>${appListe()}`);
     // To-do und School Desk merken sich die Rolle; nach einem Schlüsselwechsel kann dort noch „mitglied“ stehen
     for(const k of ['todo','schule']){const c=W.lies(W.CFG[k]);if(c?.token===cfg.token&&c.rolle!=='admin') localStorage.setItem(W.CFG[k],JSON.stringify({...c,rolle:'admin'}))}
     if(!a){karte(`<h3>Schlüssel verwalten</h3><p>Hier sehen Sie, wer welche App auf welchem Gerät benutzt, richten neue Geräte per QR-Code ein und sperren Geräte.</p><p class="note">Die GitHub-Schlüssel werden verschlüsselt in „einkaufsliste-daten“ abgelegt und lassen sich nur mit Ihrem eigenen Schlüssel öffnen. Zunächst werden nur Ihre Geräte erfasst.</p><p class="err" id="fe" role="alert"></p><button class="btn" id="an">Einschalten</button>`);
