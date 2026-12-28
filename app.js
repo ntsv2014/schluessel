@@ -227,6 +227,8 @@ async function laden(){
     liste=l.d; ich=liste.geraete?.[meinHash]?.name||cfg.name||''; admin=liste.geraete?.[meinHash]?.rolle==='admin';
     if(a&&W.gesperrt(a.z,W.geraet(),ich,meinHash)){await W.abmelden();return gesperrt()}
     if(!admin) return karte(`<h3>Hallo ${esc(ich)}!</h3><p>Dieses Gerät ist angemeldet.${a?.z.geraete?.[W.geraet()]?' Zuletzt benutzt: '+esc(benutzt(a.z.geraete[W.geraet()]))+'.':''}</p><p class="note">Verwalten lässt sich alles nur mit dem Administrator-Schlüssel.</p>`);
+    // To-do und School Desk merken sich die Rolle; nach einem Schlüsselwechsel kann dort noch „mitglied“ stehen
+    for(const k of ['todo','schule']){const c=W.lies(W.CFG[k]);if(c?.token===cfg.token&&c.rolle!=='admin') localStorage.setItem(W.CFG[k],JSON.stringify({...c,rolle:'admin'}))}
     if(!a){karte(`<h3>Schlüssel verwalten</h3><p>Hier sehen Sie, wer welche App auf welchem Gerät benutzt, richten neue Geräte per QR-Code ein und sperren Geräte.</p><p class="note">Die GitHub-Schlüssel werden verschlüsselt in „einkaufsliste-daten“ abgelegt und lassen sich nur mit Ihrem eigenen Schlüssel öffnen. Zunächst werden nur Ihre Geräte erfasst.</p><p class="err" id="fe" role="alert"></p><button class="btn" id="an">Einschalten</button>`);
       $('#an').onclick=async e=>{e.target.disabled=true;try{await einschalten()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};return}
     try{tk=await tresorAuf(a.z,cfg.token)}catch{return neuerTresor(a.z)}
