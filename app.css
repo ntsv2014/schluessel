@@ -25,7 +25,7 @@ h3{margin:0 0 10px;font-size:18px}
 .g span{flex:1}
 .g b{font-weight:600}
 .g small{display:block;color:var(--mute);font-size:13px}
-.g i{color:var(--mute);font-style:normal;font-size:20px}
+.drei{flex:none;width:28px;height:28px;margin-right:-4px;color:var(--mute);stroke-width:1.6}
 .btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:38px;font-size:15px;line-height:1.2;border:1.5px solid currentColor;border-radius:999px;background:none;color:var(--gr);font-weight:600;padding:6px 10px;margin-top:8px;text-align:center;text-decoration:none}
 .btn.rot{color:var(--err)}
 .btn:disabled{opacity:.5}
