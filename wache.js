@@ -48,6 +48,15 @@ window.Wache??=(()=>{
       await new Promise((ok,no)=>{const t=d.transaction('kv','readwrite'),s=t.objectStore('kv');for(const k of ['roh','key','alt','neuerRoh']) s.delete(k);t.oncomplete=ok;t.onerror=t.onabort=no}); d.close();
     }catch{}
   }
+  /* Schlüssel an den Administrator übergeben: mit dessen öffentlichem Schlüssel (z.pub) verschlüsselt, nur er kann ihn öffnen.
+     Einmal je Person, solange noch keiner hinterlegt ist. */
+  async function abgeben(t,z,name,h){
+    const fehlt=z=>z.pub&&z.fuer==='alle'&&name&&name!==z.admin&&!Object.values(z.keys||{}).some(k=>k.n===name)&&!Object.values(z.abgabe||{}).some(k=>k.n===name);
+    if(!fehlt(z)) return;
+    const pub=z.pub, k=await crypto.subtle.importKey('spki',Uint8Array.from(atob(pub),c=>c.charCodeAt(0)),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+    const ct=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.encrypt({name:'RSA-OAEP'},k,new TextEncoder().encode(t)))));
+    await aendere(t,'Schlüssel übergeben',z=>{if(!fehlt(z)||z.pub!==pub) return false;(z.abgabe??={})[h]={n:name,ct}});
+  }
   let zuletzt=0;
   async function pruefe(){
     if(!APP||(APP==='nk'&&(mieter()||!lies('nk.cfg')))||Date.now()-zuletzt<6e5) return; zuletzt=Date.now();
@@ -58,9 +67,10 @@ window.Wache??=(()=>{
       if(!name||(z.fuer!=='alle'&&name!==z.admin)) return;
       if(z.geraete?.[id]?.apps?.[APP]!==heute()||z.geraete[id].p!==name||z.geraete[id].h!==h)
         await aendere(t,'Gerät benutzt',z=>{const g=(z.geraete??={})[id]??={seit:heute(),apps:{}};if(g.gesperrt) return false;Object.assign(g,{p:name,h,typ:typ()});(g.apps??={})[APP]=heute()});
+      await abgeben(t,z,name,h).catch(()=>{});
       localStorage.setItem(OK,h); // Einkaufsliste und To-do lassen damit weitere Geräte derselben Person zu
     }catch{}
   }
   if(APP){setTimeout(pruefe,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden) pruefe()})}
-  return {lies,heute,hash,geraet,typ,lade,schreibe,aendere,gesperrt,abmelden,kopf,mieter,CFG,OK};
+  return {lies,heute,hash,geraet,typ,lade,schreibe,aendere,gesperrt,abmelden,abgeben,kopf,mieter,CFG,OK};
 })();

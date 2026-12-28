@@ -27,6 +27,27 @@ const tresorAuf=async(z,t)=>auf(await ausToken('schluessel-tresor',t),z.tresor);
 const eintrag=n=>Object.entries(z.keys||{}).filter(([,k])=>k.n===n).sort((a,b)=>b[1].ts-a[1].ts)[0]; // [Hash, Eintrag]
 const tokenVon=async n=>{const e=eintrag(n);return e?dec.decode(await auf(await AES(tk),e[1])):''};
 
+/* Schlüssel, die Geräte der Familie übergeben haben (Wache.abgeben), in den Tresor übernehmen */
+const RSA={name:'RSA-OAEP',hash:'SHA-256'};
+async function uebernehme(){
+  if(!z.pub||!z.pk){
+    const p=await crypto.subtle.generateKey({...RSA,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt']), ex=async(f,k)=>new Uint8Array(await crypto.subtle.exportKey(f,k));
+    const pub=b64(await ex('spki',p.publicKey)), pk=await zu(await AES(tk),await ex('pkcs8',p.privateKey));
+    z=await W.aendere(cfg.token,'Übergabe von Schlüsseln vorbereitet',x=>{if(x.pub&&x.pk) return false;x.pub=pub;x.pk=pk;delete x.abgabe}); return;
+  }
+  const l=Object.entries(z.abgabe||{}); if(!l.length) return;
+  const priv=await crypto.subtle.importKey('pkcs8',await auf(await AES(tk),z.pk),RSA,false,['decrypt']), neu={}, weg=[];
+  for(const [h,a] of l){
+    let t=''; try{t=dec.decode(await crypto.subtle.decrypt({name:'RSA-OAEP'},priv,unb64(a.ct)))}catch{}
+    const s=TOK.test(t)&&await W.hash(t)===h&&(liste.geraete?.[h]?.name??a.n)===a.n?await status('einkaufsliste-daten',t):401;
+    if(s===200) neu[h]={n:a.n,am:W.heute(),ts:Date.now(),...await zu(await AES(tk),enc.encode(t))}; else if(!s) continue; // ohne Netz beim nächsten Mal
+    weg.push(h);
+  }
+  if(!weg.length) return;
+  z=await W.aendere(cfg.token,'Übergebene Schlüssel übernommen',x=>{for(const h of weg){delete x.abgabe?.[h];const e=neu[h];if(e&&!Object.values(x.keys||{}).some(k=>k.n===e.n)) (x.keys??={})[h]=e}});
+  const n=Object.values(neu).map(e=>e.n); if(n.length) toast(`Schlüssel von ${n.join(', ')} übernommen`);
+}
+
 /* Familienschlüssel der Tickets-App aus demselben Browser */
 async function kv(mode,f){
   const d=await new Promise((ok,no)=>{const r=indexedDB.open('tickets',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -85,6 +106,7 @@ async function umschalten(n,k){
   const t=await tokenVon(n), l=APPS[k].r(n), s=await Promise.all(l.map(r=>status(r,t))), fehlt=l.filter((r,i)=>s[i]===404||s[i]===403);
   if(fehlt.length) dialog(`<h3>${APPS[k].t} für ${esc(n)}</h3><p>Die App ist abgehakt. Der GitHub-Schlüssel von ${esc(n)} hat aber noch keinen Zugriff auf: ${fehlt.map(esc).join(', ')}.</p><p class="note">Bei GitHub den Schlüssel öffnen und unter „Repository access“ ergänzen. Der Schlüssel selbst bleibt gleich.</p><a class="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Bei GitHub öffnen</a><button class="btn sec" data-zu>Schließen</button>`);
 }
+const vonSelbst=n=>z.fuer==='alle'&&n!==z.admin?` Er kommt von selbst, sobald ${esc(n)} auf dem eigenen Gerät eine der Apps öffnet, in der ${esc(n)} schon angemeldet ist.`:'';
 function zeichne(){
   if(!z) return;
   const al=appListe();
@@ -92,7 +114,7 @@ function zeichne(){
     const ds=Object.entries(z.geraete||{}).filter(([,g])=>g.p===n).sort((a,b)=>letzte(b[1]).localeCompare(letzte(a[1]))), sp=z.sperre?.[n];
     return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}</h2>
       ${auswahl(n)}
-      ${eintrag(n)?'':'<p class="note">Der GitHub-Schlüssel ist hier noch nicht hinterlegt. Zum Einrichten neuer Geräte wird er einmal gebraucht.</p>'}
+      ${eintrag(n)?'':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
       ${ds.map(([id,g])=>`<button class="g" data-g="${esc(id)}"><span><b>${esc(gName(g))}</b>${id===W.geraet()?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${esc(benutzt(g))}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}
       <div class="reihe"><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät einrichten</button><button class="btn sec" data-p="${esc(n)}">Verwalten</button></div></section>`}).join('')}
     <section class="card"><h2>Übersicht</h2><p class="note">${z.fuer==='alle'?'Eingeschaltet für die ganze Familie. Jedes Gerät trägt einmal am Tag je App ein, dass sie benutzt wurde. Uhrzeiten und Inhalte werden nicht erfasst.':`Zurzeit werden nur Ihre eigenen Geräte erfasst. Für die ganze Familie wird je Gerät und App der letzte Tag der Benutzung gespeichert, keine Uhrzeiten oder Inhalte.`}</p>
@@ -148,7 +170,7 @@ async function widerrufe(n,h){
 function schluesselDialog(n){
   const a=n===z.admin, l=frei(n), repos=[...new Set(['einkaufsliste-daten',...l.flatMap(k=>APPS[k].r(n))])];
   const u='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Familien-Apps '+n,description:l.map(k=>APPS[k].t).join(', '),target_name:OWNER,expires_in:'none',contents:'write',...(a?{actions:'write'}:{})});
-  dialog(`<h3>GitHub-Schlüssel für ${esc(n)}</h3><p><b>1.</b> Bei GitHub anlegen. Name und Rechte sind ausgefüllt. Unter „Repository access“ bitte „Only select repositories“ und diese auswählen:</p>
+  dialog(`<h3>GitHub-Schlüssel für ${esc(n)}</h3>${eintrag(n)||!vonSelbst(n)?'':`<p>${vonSelbst(n)} Danach diese Seite neu laden.</p><p class="note">Nur wenn ${esc(n)} noch nirgends angemeldet ist, hier von Hand:</p>`}<p><b>1.</b> Bei GitHub anlegen. Name und Rechte sind ausgefüllt. Unter „Repository access“ bitte „Only select repositories“ und diese auswählen:</p>
     <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}${l.includes('nk')?'<li>• die Postfächer der Mieter (nk-postfach-…)</li>':''}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
     <p><b>2.</b> Den Schlüssel dort kopieren und hier einfügen. Einen vorhandenen Schlüssel aus dem Passwort-Manager können Sie genauso einfügen.</p>
     <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><p class="err" role="alert"></p>
@@ -301,6 +323,7 @@ async function laden(){
     liste=l.d; ich=liste.geraete?.[meinHash]?.name||cfg.name||''; admin=liste.geraete?.[meinHash]?.rolle==='admin';
     if(a&&W.gesperrt(a.z,W.geraet(),ich,meinHash)){await W.abmelden();return gesperrt()}
     if(!admin){
+      if(a) W.abgeben(cfg.token,a.z,ich,meinHash).catch(()=>{});
       const apps=frei(ich,a?.z), v={n:ich,t:cfg.token}; setze(v,apps.filter(k=>!W.lies(W.CFG[k])?.token)); // nachträglich abgehakte Apps gleich mit anmelden
       return zeigApps(ich,cfg.token,apps,`Hallo ${ich}!`,`<p class="note fuss">Dieses Gerät ist angemeldet.${a?.z.geraete?.[W.geraet()]?' Zuletzt benutzt: '+esc(benutzt(a.z.geraete[W.geraet()]))+'.':''} Welche Apps hier stehen, legt der Administrator fest.</p>`);
     }
@@ -314,13 +337,14 @@ async function laden(){
     for(const [n,b] of [['fs',familie],['kk',kalKey()&&enc.encode(kalKey())]]) if(b&&!z[n]){const f=await zu(await AES(tk),b);z=await W.aendere(cfg.token,'Schlüssel hinterlegt',x=>{if(x[n]) return false;x[n]=f})}
     // das Gerät, auf dem man verwaltet, gleich mit anzeigen
     const id=W.geraet(); if(!z.geraete?.[id]) z=await W.aendere(cfg.token,'Gerät eingetragen',x=>{if(x.geraete?.[id]) return false;(x.geraete??={})[id]={p:ich,h:meinHash,typ:W.typ(),seit:W.heute(),apps:{}}});
+    await uebernehme().catch(()=>{}); // die Übersicht geht auch ohne
     if(!dlg.open) zeichne();
   }catch(e){karte(`<h3>Kein Zugriff</h3><p>${e.status===401?'GitHub lehnt den GitHub-Schlüssel auf diesem Gerät ab. Er ist ungültig, abgelaufen oder widerrufen.':e instanceof TypeError?'Keine Verbindung zu GitHub.':esc(e.message)}</p><button class="btn" id="nochmal">Noch einmal versuchen</button>`);$('#nochmal').onclick=laden;if(e.status===401) eingabe()}
 }
 function neuerTresor(alt){
   karte(`<h3>Tresor lässt sich nicht öffnen</h3><p>Er wurde mit einem anderen GitHub-Schlüssel angelegt. Geräte und Sperren bleiben erhalten, die hinterlegten Schlüssel der Familie müssten Sie neu eintragen.</p><p class="err" id="fe" role="alert"></p><button class="btn rot" id="nt">Tresor neu anlegen</button>`);
   $('#nt').onclick=async e=>{e.target.disabled=true;try{const roh=crypto.getRandomValues(new Uint8Array(32)), w=await zu(await ausToken('schluessel-tresor',cfg.token),roh), k={n:ich,am:W.heute(),ts:Date.now(),...await zu(await AES(roh),enc.encode(cfg.token))};
-    await W.aendere(cfg.token,'Tresor neu angelegt',z=>{z.tresor=w;z.keys={[meinHash]:k};delete z.fs;delete z.kk});await laden()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};
+    await W.aendere(cfg.token,'Tresor neu angelegt',z=>{z.tresor=w;z.keys={[meinHash]:k};for(const k of ['fs','kk','pub','pk','abgabe']) delete z[k]});await laden()}catch(x){$('#fe').textContent=x.message;e.target.disabled=false}};
 }
 function eingabe(){
   $('#main').firstElementChild.insertAdjacentHTML('beforeend','<label for="li">Einrichtungs-Link</label><input id="li" autocomplete="off" placeholder="https://…#ein=…"><p class="err" id="le" role="alert"></p>');
