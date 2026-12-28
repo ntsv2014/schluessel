@@ -235,6 +235,8 @@ async function laden(){
     z=a.z; familie=await familienKey();
     // Familien- und Kalender-Schlüssel mit in den Tresor, damit sie auch von anderen Admin-Geräten aus weitergegeben werden können
     for(const [n,b] of [['fs',familie],['kk',kalKey()&&enc.encode(kalKey())]]) if(b&&!z[n]){const f=await zu(await AES(tk),b);z=await W.aendere(cfg.token,'Schlüssel hinterlegt',x=>{if(x[n]) return false;x[n]=f})}
+    // das Gerät, auf dem man verwaltet, gleich mit anzeigen
+    const id=W.geraet(); if(!z.geraete?.[id]) z=await W.aendere(cfg.token,'Gerät eingetragen',x=>{if(x.geraete?.[id]) return false;(x.geraete??={})[id]={p:ich,h:meinHash,typ:W.typ(),seit:W.heute(),apps:{}}});
     if(!dlg.open) zeichne();
   }catch(e){karte(`<h3>Kein Zugriff</h3><p>${e.status===401?'GitHub lehnt den GitHub-Schlüssel auf diesem Gerät ab. Er ist ungültig, abgelaufen oder widerrufen.':e instanceof TypeError?'Keine Verbindung zu GitHub.':esc(e.message)}</p><button class="btn" id="nochmal">Noch einmal versuchen</button>`);$('#nochmal').onclick=laden;if(e.status===401) eingabe()}
 }
