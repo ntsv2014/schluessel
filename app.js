@@ -118,6 +118,11 @@ async function umschalten(n,k){
   const t=await tokenVon(n), l=APPS[k].r(n), s=await Promise.all(l.map(r=>status(r,t))), fehlt=l.filter((r,i)=>s[i]===404||s[i]===403);
   if(fehlt.length) dialog(`<h3>${APPS[k].t} für ${esc(n)}</h3><p>Die App ist abgehakt. Der GitHub-Schlüssel von ${esc(n)} hat aber noch keinen Zugriff auf: ${fehlt.map(esc).join(', ')}.</p><p class="note">Bei GitHub den Schlüssel öffnen und unter „Repository access“ ergänzen. Der Schlüssel selbst bleibt gleich.</p><a class="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Bei GitHub öffnen</a>`);
 }
+const STIFT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 013 3L8 18.5 4 20zM14.5 6l3.5 3.5"/></svg>';
+/* Ablauf eines GitHub-Schlüssels: keys[h].bis = Tag oder „nie“. GitHub nennt ihn nur in einer Kopfzeile, die der Browser nicht lesen darf, deshalb von Hand. */
+const tagD=d=>d.split('-').reverse().join('.');
+const gueltig=k=>k.bis==='nie'?'Schlüssel läuft nicht ab':!k.bis?'Schlüssel gültig bis … (noch eintragen)':k.bis<W.heute()?`<span class="err">Schlüssel abgelaufen am ${tagD(k.bis)}</span>`:'Schlüssel gültig bis '+tagD(k.bis);
+const warnung=k=>{if(!/^\d/.test(k.bis||'')) return '';const n=Math.round((new Date(k.bis)-new Date(W.heute()))/864e5);return n>30?'':`<p class="err">Schlüssel ${n<0?'abgelaufen am':'läuft ab am'} ${tagD(k.bis)}</p>`};
 const RAD='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 const vonSelbst=n=>z.fuer==='alle'&&n!==z.admin?` Er kommt von selbst, sobald ${esc(n)} auf dem eigenen Gerät eine der Apps öffnet, in der ${esc(n)} schon angemeldet ist.`:'';
 function zeichne(){
@@ -126,7 +131,7 @@ function zeichne(){
   $('#main').innerHTML=`${al&&`<section class="card oben">${al}</section>`}<div class="gitter">${personen().map(n=>{
     const ds=geraeteVon(n), sp=z.sperre?.[n];
     return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}<button class="rad" data-p="${esc(n)}" aria-label="Einstellungen für ${esc(n)}">${RAD}</button></h2>
-      ${eintrag(n)?'':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
+      ${eintrag(n)?warnung(eintrag(n)[1]):`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
       ${ds.map(g=>`<button class="g" data-g="${esc(g.ids[0])}"><span><b>${esc(gName(g))}</b>${g.ids.includes(W.geraet())?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${letzte(g)?'zuletzt '+datum(letzte(g)):'noch nicht benutzt'}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}</section>`}).join('')}
     <section class="card"><h2>Übersicht</h2><p class="note">${z.fuer==='alle'?'Eingeschaltet für die ganze Familie. Jedes Gerät trägt einmal am Tag je App ein, dass sie benutzt wurde. Uhrzeiten und Inhalte werden nicht erfasst.':`Zurzeit werden nur Ihre eigenen Geräte erfasst. Für die ganze Familie wird je Gerät und App der letzte Tag der Benutzung gespeichert, keine Uhrzeiten oder Inhalte.`}</p>
       <button class="btn sec" id="fuer">${z.fuer==='alle'?'Nur noch meine Geräte':'Für die ganze Familie einschalten'}</button><button class="btn sec" id="neuP">Person hinzufügen</button></section></div>`;
@@ -155,7 +160,7 @@ function zeigGeraet(id){
 }
 async function zeigPerson(n){
   const e=eintrag(n), sp=z.sperre?.[n], selbst=n===z.admin;
-  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>${e?`<p class="note">GitHub-Schlüssel hinterlegt ${datum(e[1].am)}</p><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
+  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>${e?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
     <button class="btn sec" id="ps">${e?'Schlüssel erneuern':'Schlüssel hinterlegen'}</button>
     ${selbst?'':`<button class="btn ${sp?'sec':'rot'}" id="pb">${sp?'Person entsperren':'Person sperren'}</button>${e?'<button class="btn rot" id="pw">Schlüssel endgültig widerrufen</button>':''}`}`);
   const male=()=>{if(!$('#pa')) return; $('#pa').innerHTML=auswahl(n); dlg.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,async()=>{await umschalten(n,b.dataset.f);male();pruefe()}))};
@@ -165,6 +170,11 @@ async function zeigPerson(n){
   }catch(x){if($('#zl')) $('#zl').innerHTML=`<li class="err">${esc(x.message)}</li>`}};
   male(); pruefe();
   dlg.querySelector('[data-ein]').onclick=()=>einrichten(n);
+  if(e) $('#kg').onclick=()=>{
+    $('#kb').innerHTML=`<label for="kd">GitHub-Schlüssel gültig bis</label><div class="name"><input id="kd" type="date" value="${/^\d/.test(e[1].bis||'')?esc(e[1].bis):''}"><button class="btn" id="ks">Speichern</button></div><button class="btn sec" id="kn">Läuft nicht ab</button><a class="btn sec" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Bei GitHub nachsehen</a>`;
+    const sichere=(b,bis)=>mache(b,async()=>{await aendere('Ablauf eingetragen',z=>{if(!z.keys?.[e[0]]) return false;z.keys[e[0]].bis=bis});zeigPerson(n)});
+    $('#ks').onclick=x=>{if($('#kd').value) sichere(x.target,$('#kd').value)}; $('#kn').onclick=x=>sichere(x.target,'nie');
+  };
   $('#ps').onclick=()=>schluesselDialog(n);
   if(!selbst){
     $('#pb').onclick=ev=>sp?mache(ev.target,async()=>{await aendere('Person entsperrt',z=>{delete z.sperre[n]});dlg.close();toast('Entsperrt. Die Geräte jetzt neu einrichten.')})
@@ -189,22 +199,23 @@ function schluesselDialog(n){
   dialog(`<h3>GitHub-Schlüssel für ${esc(n)}</h3>${eintrag(n)||!vonSelbst(n)?'':`<p>${vonSelbst(n)} Danach diese Seite neu laden.</p><p class="note">Nur wenn ${esc(n)} noch nirgends angemeldet ist, hier von Hand:</p>`}<p><b>1.</b> Bei GitHub anlegen. Name und Rechte sind ausgefüllt. Unter „Repository access“ bitte „Only select repositories“ und diese auswählen:</p>
     <ul class="z">${repos.map(r=>`<li>• ${esc(r)}</li>`).join('')}${l.includes('nk')?'<li>• die Postfächer der Mieter (nk-postfach-…)</li>':''}</ul><a class="btn sec" href="${esc(u)}" target="_blank" rel="noopener">Bei GitHub öffnen</a>
     <p><b>2.</b> Den Schlüssel dort kopieren und hier einfügen. Einen vorhandenen Schlüssel aus dem Passwort-Manager können Sie genauso einfügen.</p>
-    <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><p class="err" role="alert"></p>
+    <input id="kt" type="password" autocomplete="new-password" placeholder="github_pat_…" aria-label="GitHub-Schlüssel"><label for="kd">Gültig bis (leer lassen, wenn unbekannt)</label><input id="kd" type="date"><p class="err" role="alert"></p>
     <div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ko">Speichern</button></div>`);
   $('#ko').onclick=e=>mache(e.target,async()=>{
     const t=rein($('#kt').value); if(!TOK.test(t)) throw new Error('Das ist kein GitHub-Schlüssel. Er beginnt mit „github_pat_“.');
     const h=await W.hash(t), fremd=z.keys?.[h]?.n||liste.geraete?.[h]?.name; if(fremd&&fremd!==n) throw new Error('Dieser Schlüssel gehört schon '+fremd+'.');
     const o=await zugriff(n,t); if(!o.einkauf) throw new Error('Der Schlüssel darf „einkaufsliste-daten“ nicht lesen. Bitte bei GitHub die Repositories ergänzen.');
-    await speichereToken(n,t,h); dlg.close();
+    await speichereToken(n,t,h,$('#kd').value); dlg.close();
     const f=Object.entries(o).filter(([,v])=>!v).map(([k])=>APPS[k].t); toast(f.length?'Gespeichert. Ohne Zugriff auf: '+f.join(', '):'Schlüssel gespeichert');
   });
 }
-async function speichereToken(n,t,h){
+async function speichereToken(n,t,h,bis){
   const a=n===z.admin, alt=a?meinHash:eintrag(n)?.[0]||Object.entries(liste.geraete||{}).find(([,g])=>g.name===n)?.[0];
   // Rolle und Anmeldung auf den neuen Schlüssel übertragen, sonst hielte die Einkaufsliste ihn für einen neuen Nutzer
   const um=(rolle)=>d=>{const g=d.geraete??={}, v=g[alt]; if(g[h]||!v) return false; g[h]={...v,name:n,...(rolle?{rolle:v.rolle}:{})}; if(!a) delete g[alt]};
   if(alt&&alt!==h){await aendereJson('einkaufsliste-daten',cfg.token,'Schlüssel erneuert: '+n,um(true));await aendereJson('todo-familie',cfg.token,'Schlüssel erneuert: '+n,um(false)).catch(x=>{if(x.status!==404&&x.status!==403) throw x})}
-  const e={n,am:W.heute(),ts:Date.now(),...await zu(await AES(tk),enc.encode(t))}, wrap=a?await zu(await ausToken('schluessel-tresor',t),tk):null;
+  bis||=z.keys?.[h]?.bis;
+  const e={n,am:W.heute(),ts:Date.now(),...(bis?{bis}:{}),...await zu(await AES(tk),enc.encode(t))}, wrap=a?await zu(await ausToken('schluessel-tresor',t),tk):null;
   await aendere('Schlüssel hinterlegt',z=>{z.keys??={};for(const k in z.keys) if(z.keys[k].n===n) delete z.keys[k];z.keys[h]=e;if(wrap) z.tresor=wrap});
   if(a&&h!==meinHash){
     for(const [k,s] of Object.entries(W.CFG)){const c=W.lies(s);if(c?.token&&!(k==='nk'&&W.mieter())) localStorage.setItem(s,JSON.stringify({...c,token:t}))}
