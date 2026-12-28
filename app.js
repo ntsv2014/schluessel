@@ -147,7 +147,7 @@ function zeigGeraet(id){
   dialog(`<div class="name" id="gt"><h3>${esc(gName(g))}</h3><button class="stift" id="ge" aria-label="Namen ändern"><svg viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 013 3L8 18.5 4 20zM14.5 6l3.5 3.5"/></svg></button></div><p class="note">${esc(g.p)} · ${esc(ids.length>1?art(g):g.typ||'')} · eingerichtet ${datum(g.seit)}</p>
     <div class="apps">${l.map(k=>`<div class="app${g.apps[k]?'':' aus'}">${bild(k)}<span>${APPS[k].t}</span><small>${g.apps[k]?datum(g.apps[k]):'nie genutzt'}</small></div>`).join('')}</div>
     <p class="err" role="alert"></p>
-    ${selbst?'<p class="note">Dieses Gerät benutzen Sie gerade, deshalb lässt es sich hier nicht sperren.</p>':`<button class="btn ${g.gesperrt?'sec':'rot'}" id="gb">${g.gesperrt?'Entsperren':'Gerät sperren'}</button>${g.gesperrt?'':'<button class="btn sec" id="gw">Aus der Liste entfernen</button>'}`}`);
+    ${selbst?'<p class="note">Dieses Gerät benutzen Sie gerade, deshalb lässt es sich hier nicht sperren.</p>':`<button class="btn ${g.gesperrt?'sec':'rot'}" id="gb">${g.gesperrt?'Entsperren':'Gerät sperren'}</button>${g.gesperrt?'':'<button class="btn rot" id="gw">Aus der Liste entfernen</button>'}`}`);
   $('#ge').onclick=()=>{
     $('#gt').innerHTML=`<input id="gn" value="${esc(g.name||'')}" placeholder="Name des Gerätes" aria-label="Name des Gerätes" autocomplete="off"><button class="btn" id="gs">Speichern</button>`;
     $('#gs').onclick=e=>mache(e.target,async()=>{const n=$('#gn').value.trim();await aendere('Gerät benannt',z=>alle(z,x=>x.name=n));zeigGeraet(id)});
@@ -160,15 +160,15 @@ function zeigGeraet(id){
 }
 async function zeigPerson(n){
   const e=eintrag(n), sp=z.sperre?.[n], selbst=n===z.admin;
-  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div>${e?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
+  dialog(`<h3>${esc(n)}</h3><div id="pa"></div><div class="texte"><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p>${e?`<div id="kb"><div class="name gb"><p class="note">${gueltig(e[1])}</p><button class="stift" id="kg" aria-label="Ablaufdatum ändern">${STIFT}</button></div></div><p class="note" id="zl">Prüfe Zugriff …</p>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}</div><p class="err" role="alert"></p>
     <button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>
     <button class="btn sec" id="ps">${e?'Schlüssel erneuern':'Schlüssel hinterlegen'}</button>
     ${selbst?'':`<button class="btn ${sp?'sec':'rot'}" id="pb">${sp?'Person entsperren':'Person sperren'}</button>${e?'<button class="btn rot" id="pw">Schlüssel endgültig widerrufen</button>':''}`}`);
   const male=()=>{if(!$('#pa')) return; $('#pa').innerHTML=auswahl(n); dlg.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,async()=>{await umschalten(n,b.dataset.f);male();pruefe()}))};
   const pruefe=async()=>{if(e) try{
     const o=Object.entries(await zugriff(n,await tokenVon(n))).filter(([k])=>frei(n).includes(k)), nein=o.filter(([,v])=>!v);
-    if($('#zl')) $('#zl').innerHTML=nein.map(([k])=>`<li><span class="nein">✗</span>${APPS[k].t} · kein Zugriff</li>`).join('')||'<li><span class="ja">✓</span>Zugriff auf alle abgehakten Apps</li>';
-  }catch(x){if($('#zl')) $('#zl').innerHTML=`<li class="err">${esc(x.message)}</li>`}};
+    if($('#zl')) $('#zl').innerHTML=nein.length?`<span class="nein">Kein Zugriff auf ${nein.map(([k])=>APPS[k].t).join(', ')}</span>`:'<span class="ja">Zugriff auf alle abgehakten Apps</span>';
+  }catch(x){if($('#zl')) $('#zl').innerHTML=`<span class="nein">${esc(x.message)}</span>`}};
   male(); pruefe();
   dlg.querySelector('[data-ein]').onclick=()=>einrichten(n);
   if(e) $('#kg').onclick=()=>{
