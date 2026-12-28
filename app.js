@@ -71,7 +71,7 @@ const gName=g=>g.name||g.typ||'Gerät';
 const benutzt=g=>Object.entries(g.apps||{}).sort((a,b)=>b[1].localeCompare(a[1])).map(([k,d])=>`${APPS[k]?.t||k} ${datum(d)}`).join(' · ')||'noch nicht benutzt';
 const letzte=g=>Object.values(g.apps||{}).sort().pop()||'';
 // Apps, die auf diesem Gerät angemeldet sind, zum Öffnen
-const appListe=()=>{const l=Object.keys(APPS).filter(k=>W.lies(W.CFG[k])?.token&&!(k==='nk'&&W.mieter()));return l.length?`<h2>Apps auf diesem Gerät</h2><div class="apps">${l.map(k=>`<a class="btn sec" href="${APPS[k].url}">${APPS[k].t}</a>`).join('')}</div>`:''};
+const appListe=()=>{const l=Object.keys(APPS).filter(k=>W.lies(W.CFG[k])?.token&&(admin||!APPS[k].nurAdmin)&&!(k==='nk'&&W.mieter()));return l.length?`<h2>Apps auf diesem Gerät</h2><div class="apps">${l.map(k=>`<a class="btn sec" href="${APPS[k].url}">${APPS[k].t}</a>`).join('')}</div>`:''};
 function zeichne(){
   if(!z) return;
   const al=appListe();
