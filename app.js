@@ -118,20 +118,19 @@ async function umschalten(n,k){
   const t=await tokenVon(n), l=APPS[k].r(n), s=await Promise.all(l.map(r=>status(r,t))), fehlt=l.filter((r,i)=>s[i]===404||s[i]===403);
   if(fehlt.length) dialog(`<h3>${APPS[k].t} für ${esc(n)}</h3><p>Die App ist abgehakt. Der GitHub-Schlüssel von ${esc(n)} hat aber noch keinen Zugriff auf: ${fehlt.map(esc).join(', ')}.</p><p class="note">Bei GitHub den Schlüssel öffnen und unter „Repository access“ ergänzen. Der Schlüssel selbst bleibt gleich.</p><a class="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Bei GitHub öffnen</a>`);
 }
+const RAD='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 const vonSelbst=n=>z.fuer==='alle'&&n!==z.admin?` Er kommt von selbst, sobald ${esc(n)} auf dem eigenen Gerät eine der Apps öffnet, in der ${esc(n)} schon angemeldet ist.`:'';
 function zeichne(){
   if(!z) return;
   const al=appListe();
   $('#main').innerHTML=`${al&&`<section class="card oben">${al}</section>`}<div class="gitter">${personen().map(n=>{
     const ds=geraeteVon(n), sp=z.sperre?.[n];
-    return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}</h2>
+    return `<section class="card"><h2>${esc(n)}${sp?'<span class="marke rot">gesperrt</span>':n===z.admin?'<span class="marke">Administrator</span>':''}<button class="rad" data-p="${esc(n)}" aria-label="Einstellungen für ${esc(n)}">${RAD}</button></h2>
       ${eintrag(n)?'':`<p class="note">Der Schlüssel fehlt hier noch.${vonSelbst(n)}</p>`}
-      ${ds.map(g=>`<button class="g" data-g="${esc(g.ids[0])}"><span><b>${esc(gName(g))}</b>${g.ids.includes(W.geraet())?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${letzte(g)?'zuletzt '+datum(letzte(g)):'noch nicht benutzt'}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}
-      <div class="reihe"><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät einrichten</button><button class="btn sec" data-p="${esc(n)}">Verwalten</button></div></section>`}).join('')}
+      ${ds.map(g=>`<button class="g" data-g="${esc(g.ids[0])}"><span><b>${esc(gName(g))}</b>${g.ids.includes(W.geraet())?' <span class="marke">dieses Gerät</span>':''}${g.gesperrt?' <span class="marke rot">gesperrt</span>':''}<small>${letzte(g)?'zuletzt '+datum(letzte(g)):'noch nicht benutzt'}</small></span><i>›</i></button>`).join('')||`<p class="note">${z.fuer==='alle'||n===z.admin?'Noch kein Gerät gesehen.':'Geräte erscheinen, sobald die Übersicht für die Familie eingeschaltet ist.'}</p>`}</section>`}).join('')}
     <section class="card"><h2>Übersicht</h2><p class="note">${z.fuer==='alle'?'Eingeschaltet für die ganze Familie. Jedes Gerät trägt einmal am Tag je App ein, dass sie benutzt wurde. Uhrzeiten und Inhalte werden nicht erfasst.':`Zurzeit werden nur Ihre eigenen Geräte erfasst. Für die ganze Familie wird je Gerät und App der letzte Tag der Benutzung gespeichert, keine Uhrzeiten oder Inhalte.`}</p>
       <button class="btn sec" id="fuer">${z.fuer==='alle'?'Nur noch meine Geräte':'Für die ganze Familie einschalten'}</button><button class="btn sec" id="neuP">Person hinzufügen</button></section></div>`;
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>zeigGeraet(b.dataset.g));
-  document.querySelectorAll('[data-ein]').forEach(b=>b.onclick=()=>einrichten(b.dataset.ein));
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>zeigPerson(b.dataset.p));
   $('#fuer').onclick=e=>mache(e.target,()=>aendere('Übersicht umgestellt',z=>{z.fuer=z.fuer==='alle'?'admin':'alle'}));
   $('#neuP').onclick=()=>{dialog(`<h3>Person hinzufügen</h3><label for="nn">Name</label><input id="nn" autocomplete="off"><p class="err" role="alert"></p><div class="reihe"><button class="btn sec" data-zu>Abbrechen</button><button class="btn" id="ja">Weiter</button></div>`);
@@ -151,12 +150,12 @@ function zeigGeraet(id){
   };
   if(selbst) return;
   $('#gb').onclick=e=>g.gesperrt?mache(e.target,async()=>{await aendere('Gerät entsperrt',z=>alle(z,x=>delete x.gesperrt));dlg.close();toast('Entsperrt. Das Gerät jetzt neu einrichten.')})
-    :frage('Gerät sperren?',`„${esc(gName(g))}“ wird beim nächsten Öffnen einer App abgemeldet und lässt sich nicht neu anmelden, bis Sie es entsperren.</p><p class="note">Bei Verlust oder Diebstahl zusätzlich unter „Verwalten“ den Schlüssel der Person widerrufen. Erst das sperrt sicher.`,'Sperren',()=>aendere('Gerät gesperrt',z=>alle(z,x=>x.gesperrt=W.heute())));
+    :frage('Gerät sperren?',`„${esc(gName(g))}“ wird beim nächsten Öffnen einer App abgemeldet und lässt sich nicht neu anmelden, bis Sie es entsperren.</p><p class="note">Bei Verlust oder Diebstahl zusätzlich über das Zahnrad der Person den Schlüssel der Person widerrufen. Erst das sperrt sicher.`,'Sperren',()=>aendere('Gerät gesperrt',z=>alle(z,x=>x.gesperrt=W.heute())));
   if($('#gw')) $('#gw').onclick=e=>mache(e.target,async()=>{await aendere('Gerät entfernt',z=>{for(const i of ids) delete z.geraete?.[i]});dlg.close()});
 }
 async function zeigPerson(n){
   const e=eintrag(n), sp=z.sperre?.[n], selbst=n===z.admin;
-  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div>${e?`<p class="note">GitHub-Schlüssel hinterlegt ${datum(e[1].am)}</p><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
+  dialog(`<h3>${esc(n)}</h3><p class="note">Diese Apps bekommt ${esc(n)}. Antippen setzt oder entfernt den Haken.</p><div id="pa"></div><button class="btn" data-ein="${esc(n)}"${sp?' disabled':''}>Gerät hinzufügen</button>${e?`<p class="note">GitHub-Schlüssel hinterlegt ${datum(e[1].am)}</p><ul class="z" id="zl"><li>Prüfe Zugriff …</li></ul>`:'<p class="note">Kein GitHub-Schlüssel hinterlegt.</p>'}<p class="err" role="alert"></p>
     <button class="btn sec" id="ps">${e?'Schlüssel erneuern':'Schlüssel hinterlegen'}</button>
     ${selbst?'':`<button class="btn ${sp?'sec':'rot'}" id="pb">${sp?'Person entsperren':'Person sperren'}</button>${e?'<button class="btn rot" id="pw">Schlüssel endgültig widerrufen</button>':''}`}`);
   const male=()=>{if(!$('#pa')) return; $('#pa').innerHTML=auswahl(n); dlg.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>mache(b,async()=>{await umschalten(n,b.dataset.f);male();pruefe()}))};
@@ -165,6 +164,7 @@ async function zeigPerson(n){
     if($('#zl')) $('#zl').innerHTML=nein.map(([k])=>`<li><span class="nein">✗</span>${APPS[k].t} · kein Zugriff</li>`).join('')||'<li><span class="ja">✓</span>Zugriff auf alle abgehakten Apps</li>';
   }catch(x){if($('#zl')) $('#zl').innerHTML=`<li class="err">${esc(x.message)}</li>`}};
   male(); pruefe();
+  dlg.querySelector('[data-ein]').onclick=()=>einrichten(n);
   $('#ps').onclick=()=>schluesselDialog(n);
   if(!selbst){
     $('#pb').onclick=ev=>sp?mache(ev.target,async()=>{await aendere('Person entsperrt',z=>{delete z.sperre[n]});dlg.close();toast('Entsperrt. Die Geräte jetzt neu einrichten.')})
@@ -178,7 +178,7 @@ async function widerrufe(n,h){
   try{r=await fetch('https://api.github.com/credentials/revoke',{method:'POST',headers:{Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({credentials:[t]})})}catch{}
   // GitHub arbeitet den Auftrag im Hintergrund ab: erst als erledigt melden, wenn der Schlüssel wirklich abgelehnt wird
   let tot=false; if(r?.ok) for(let i=0;i<6&&!tot;i++){tot=await status('einkaufsliste-daten',t)===401;if(!tot) await new Promise(r=>setTimeout(r,2000))}
-  if(!tot){const e=new Error(r?.ok?'GitHub hat den Auftrag angenommen, der Schlüssel gilt aber noch. Bitte in einer Minute unter „Verwalten“ nachsehen.':'Das ging von hier aus nicht. Bitte den Schlüssel bei GitHub löschen: Settings → Developer settings → Personal access tokens.');throw e}
+  if(!tot){const e=new Error(r?.ok?'GitHub hat den Auftrag angenommen, der Schlüssel gilt aber noch. Bitte in einer Minute über das Zahnrad der Person nachsehen.':'Das ging von hier aus nicht. Bitte den Schlüssel bei GitHub löschen: Settings → Developer settings → Personal access tokens.');throw e}
   await aendere('Schlüssel widerrufen',z=>{delete z.keys[h]}); toast('Der Schlüssel ist widerrufen.');
 }
 
@@ -216,16 +216,16 @@ async function speichereToken(n,t,h){
 /* ---------- Gerät einrichten: Link und QR-Code. Alles steht hinter dem #, geht also an keinen Server. ---------- */
 async function einrichten(n){
   if(!eintrag(n)) return schluesselDialog(n);
-  dialog(`<h3>Gerät für ${esc(n)} einrichten</h3><p class="note">Prüfe den Schlüssel …</p><p class="err" role="alert"></p>`);
+  dialog(`<h3>Gerät für ${esc(n)} hinzufügen</h3><p class="note">Prüfe den Schlüssel …</p><p class="err" role="alert"></p>`);
   try{
     const t=await tokenVon(n), o=await zugriff(n,t), apps=frei(n).filter(k=>o[k]);
     if(!frei(n).length) throw new Error('Für '+n+' ist noch keine App abgehakt.');
-    if(!apps.length) throw new Error('Dieser Schlüssel hat auf keine App Zugriff. Bitte unter „Verwalten“ erneuern.');
+    if(!apps.length) throw new Error('Dieser Schlüssel hat auf keine App Zugriff. Bitte über das Zahnrad der Person erneuern.');
     const fs=apps.includes('tickets')?familie||(z.fs?await auf(await AES(tk),z.fs).catch(()=>null):null):null;
     const kk=apps.includes('schule')?kalKey()||(z.kk?dec.decode(await auf(await AES(tk),z.kk).catch(()=>new Uint8Array())):''):'';
     const link=location.origin+location.pathname+'#ein='+b64u(enc.encode(JSON.stringify({n,t,a:apps,...(fs?{f:b64u(fs)}:{}),...(kk?{k:kk}:{})})));
     const q=qrcode(0,'L'); q.addData(link); q.make();
-    dialog(`<h3>Gerät für ${esc(n)} einrichten</h3><p>Mit der Kamera des neuen Geräts scannen oder den Link dort öffnen. Danach erscheinen dort die Apps als Symbole.</p><div class="qr">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
+    dialog(`<h3>Gerät für ${esc(n)} hinzufügen</h3><p>Mit der Kamera des neuen Geräts scannen oder den Link dort öffnen. Danach erscheinen dort die Apps als Symbole.</p><div class="qr">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
       <p class="note">Meldet an: ${apps.map(k=>APPS[k].t).join(', ')}.${apps.includes('tickets')&&!fs?' Der Familienschlüssel für Tickets fehlt auf diesem Gerät, er muss dort extra eingerichtet werden.':''}${apps.includes('schule')&&!kk?' Der Kalender-Schlüssel für School Desk fehlt auf diesem Gerät.':''} Der Code enthält die Schlüssel. Bitte nur direkt an ${esc(n)} geben und nicht fotografieren.</p><p class="err" role="alert"></p>
       <div class="reihe"><button class="btn sec" id="lk">Link kopieren</button>${navigator.share?'<button class="btn sec" id="lt">Teilen</button>':''}</div>`);
     $('#lk').onclick=e=>mache(e.target,async()=>{await navigator.clipboard.writeText(link);toast('Link kopiert')});
