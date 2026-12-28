@@ -14,3 +14,4 @@
 - `zugang.json` `frei[Name]` = [App-Kürzel]: welche Apps eine Person bekommt. Fehlt der Eintrag, gilt `frei()` (alle ohne `nurAdmin`, für den Administrator alle). Steuert Mitgliederansicht, Einrichtungs-Link und Repo-Liste, ist keine Sperre.
 - Mitgliederansicht `zeigApps()`: Kacheln mit den Symbolen der Apps (Ingos Vorgabe), Antippen kopiert den Link und zeigt `anleitung()` je Gerät und Browser.
 - iPhone, iPad und Safari am Mac (`EIGEN`): Installierte Apps haben einen eigenen Speicher. Der Link trägt dort die Anmeldung (`#invite=` mit `z` = Token-Hash für `zugang.ok`, School Desk zusätzlich `&kk=`, Tickets `#ein=`). Sonst nur die Adresse ohne Schlüssel.
+- `browserFrage()`: Einrichtungs-Link fragt auf Android außerhalb von Chrome und auf iPhone/iPad immer, ob er in Chrome (`intent://`) oder Safari (`x-safari-https://`, von Apple nicht dokumentiert, daher Ausweg „Link kopieren“) geöffnet werden soll. `&b=1` = schon gefragt.

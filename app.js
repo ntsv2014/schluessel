@@ -187,7 +187,7 @@ async function einrichten(n){
     const kk=apps.includes('schule')?kalKey()||(z.kk?dec.decode(await auf(await AES(tk),z.kk).catch(()=>new Uint8Array())):''):'';
     const link=location.origin+location.pathname+'#ein='+b64u(enc.encode(JSON.stringify({n,t,a:apps,...(fs?{f:b64u(fs)}:{}),...(kk?{k:kk}:{})})));
     const q=qrcode(0,'L'); q.addData(link); q.make();
-    dialog(`<h3>Gerät für ${esc(n)} einrichten</h3><p>Mit der Kamera des neuen Geräts scannen oder den Link dort in Chrome öffnen.</p><div class="qr">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
+    dialog(`<h3>Gerät für ${esc(n)} einrichten</h3><p>Mit der Kamera des neuen Geräts scannen oder den Link dort öffnen. Danach erscheinen dort die Apps als Symbole.</p><div class="qr">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
       <p class="note">Meldet an: ${apps.map(k=>APPS[k].t).join(', ')}.${apps.includes('tickets')&&!fs?' Der Familienschlüssel für Tickets fehlt auf diesem Gerät, er muss dort extra eingerichtet werden.':''}${apps.includes('schule')&&!kk?' Der Kalender-Schlüssel für School Desk fehlt auf diesem Gerät.':''} Der Code enthält die Schlüssel. Bitte nur direkt an ${esc(n)} geben und nicht fotografieren.</p><p class="err" role="alert"></p>
       <div class="reihe"><button class="btn sec" id="lk">Link kopieren</button>${navigator.share?'<button class="btn sec" id="lt">Teilen</button>':''}</div><button class="btn" data-zu>Fertig</button>`);
     $('#lk').onclick=e=>mache(e.target,async()=>{await navigator.clipboard.writeText(link);toast('Link kopiert')});
@@ -201,6 +201,19 @@ function setze(v,apps){
   const c=(repo,mehr)=>({owner:OWNER,repo,token:v.t,...mehr}), setz=(k,w)=>apps.includes(k)&&localStorage.setItem(W.CFG[k],JSON.stringify(w));
   setz('todo',{name:v.n,token:v.t}); setz('tickets',c('tickets-daten')); setz('musterdepot',c('musterdepot',{from:'einkauf'})); setz('schule',{name:v.n,token:v.t});
   if(!W.mieter()) setz('nk',{rolle:'vermieter',token:v.t});
+}
+// Aus Nachrichten-Apps öffnet sich der Link oft in deren eigenem Fenster. Die Anmeldung gälte dann nur dort, deshalb vorher fragen.
+// Chrome erkennt man sicher, Safari nicht (das Fenster einer App meldet sich genauso). &b=1: schon gefragt.
+function browserFrage(v,h){
+  const u=navigator.userAgent, android=/Android/.test(u), chrome=/Chrome\//.test(u)&&!/; wv\)|SamsungBrowser|EdgA|OPR|Firefox/.test(u)&&!document.referrer.startsWith('android-app:');
+  if(/&b=1/.test(h)||navigator.standalone||!(IOS||android&&!chrome)) return annehmen(v);
+  const B=IOS?'Safari':'Chrome', ziel=location.host+location.pathname+'#ein='+/#ein=([\w-]+)/.exec(h)[1], voll=location.protocol+'//'+ziel;
+  const auf=IOS?'x-safari-'+voll+'&b=1':`intent://${ziel}&b=1#Intent;scheme=${location.protocol.slice(0,-1)};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(voll+'&b=1')};end`;
+  karte(`<h3>Hallo ${esc(v.n)}!</h3><p>Link in ${B} öffnen?</p><p class="note">Die Apps werden dort angemeldet und lassen sich von dort auf den ${IOS?'Home-Bildschirm':'Startbildschirm'} legen.</p><a class="btn" id="bj" href="${esc(auf)}">In ${B} öffnen</a><button class="btn sec" id="bn">${IOS?'Safari ist schon offen':'Hier weitermachen'}</button>
+    <div id="bh" hidden><p class="note fuss">Hat sich ${B} nicht geöffnet? Dann den Link kopieren und in ${B} in die Adresszeile einfügen.</p><button class="btn sec" id="bk">Link kopieren</button></div>`);
+  $('#bj').onclick=()=>setTimeout(()=>{if($('#bh')) $('#bh').hidden=false},1500);
+  $('#bn').onclick=()=>annehmen(v);
+  $('#bk').onclick=async()=>{try{await navigator.clipboard.writeText(voll+'&b=1');toast('Link kopiert')}catch{toast('Kopieren ging nicht')}};
 }
 function annehmen(v){
   const bisher=W.lies('einkauf.cfg')?.name, apps=v.a.filter(k=>APPS[k]);
@@ -317,7 +330,7 @@ const keinZugang=()=>{karte('<h3>Dieses Gerät ist noch nicht angemeldet</h3><p>
 const gesperrt=()=>{karte('<h3>Dieses Gerät ist gesperrt</h3><p>Die Familien-Apps sind hier abgemeldet. Nach dem Entsperren lässt sich das Gerät mit einem neuen Link wieder einrichten.</p>');eingabe()};
 function los(){
   const h=location.hash; if(h) history.replaceState(null,'',location.pathname); // Schlüssel sofort aus der Adresse nehmen
-  const v=lesLink(h); if(v) return annehmen(v); if(h==='#gesperrt'&&!W.lies('einkauf.cfg')) return gesperrt(); laden();
+  const v=lesLink(h); if(v) return browserFrage(v,h); if(h==='#gesperrt'&&!W.lies('einkauf.cfg')) return gesperrt(); laden();
 }
 addEventListener('hashchange',()=>{if(location.hash) los()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&z&&!dlg.open) laden()});
